@@ -1,1 +1,5 @@
-﻿Local_asset_repo/
+Local_asset_repo/
+v01/
+v02/index-*-backup-*.html
+v02/assets/*-backup-*.js
+v02/preview-matrix-load*

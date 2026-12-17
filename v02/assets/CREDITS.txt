@@ -1,0 +1,58 @@
+Sky / ground assets for preview-matrix-load
+
+Solar-system body sprites (generated for this project)
+- assets/sky/bodies/sun.jpg
+- assets/sky/bodies/moon.jpg
+- assets/sky/bodies/mercury.jpg
+- assets/sky/bodies/venus.jpg
+- assets/sky/bodies/mars.jpg
+- assets/sky/bodies/jupiter.jpg
+- assets/sky/bodies/saturn.jpg
+- assets/sky/bodies/uranus.jpg
+- assets/sky/bodies/neptune.jpg
+
+Stars / constellations / ephemeris (real data, served locally)
+- assets/sky/stars-catalog.json — 8,920 stars to mag 6.5 from the HYG Database v3.8
+  (David Nash, astronexus.com, CC BY-SA 4.0); size from magnitude, colour from B−V
+- assets/sky/constellations.json — 88 IAU constellation figures, names and centres from
+  d3-celestial (Olaf Frohn, BSD-3-Clause); origins / star notes written for this project
+- assets/sky/ephemeris.js — Sun, Moon (phase, illumination, bright limb) and planets from
+  Paul Schlyter's orbital elements + IAU-1976 precession; checked against PyEphem
+- assets/sky/earth-day-8k.jpg (8192×4096) and earth-day.jpg (4096×2048, fallback for GPUs
+  limited to 4K textures) — NASA Blue Marble: Land Surface, Ocean Color and Sea Ice
+  (NASA Earth Observatory / Goddard Space Flight Center, Visible Earth; public domain),
+  via Wikimedia Commons "Whole world - land and oceans.jpg"
+- assets/sky/earth-night.png (4096×2048) — NASA Earth Observatory "Earth at Night"
+  (Black Marble, Suomi NPP VIIRS; public domain) via Wikimedia Commons "The earth at night.jpg";
+  background ocean/land keyed out so only city lights remain
+- Solar-system bodies are drawn at one shared scale from real diameters (ephemeris.js
+  BODY_DIAMETERS_KM, NASA fact sheets); only the Sun is capped at 1.45 × Jupiter
+
+Aircraft / orbital craft — removed (hawaiian-air-plane.jpg, space-station.jpg and
+satellite.jpg are no longer loaded by the page)
+
+Reef life — removed (sea-turtle.jpg, fish-*.jpg and coral-*.jpg are no longer loaded)
+
+Deep-sea ROV mode — fully procedural, no external assets: basalt/sediment terrain, rocks,
+manipulator arms, LED spotlights, beam haze and marine snow are generated in the browser
+(Three.js 0.160)
+
+Cloud / ground illustrations
+- cloud-soft.jpg — generated sky cloud sprite for this project
+- ground/ocean-tile.jpg — generated moving ocean surface tile
+- ground/seafloor-tile.jpg — shallow seafloor seen through the hub's water surface
+- hawaii-beach-diamond-head.jpg / cutouts — earlier ground props (unused)
+
+Live data
+- Sky positions: computed in the browser for Honolulu (21.31°N, 157.86°W); `?t=ISO` overrides time
+- Weather: Open-Meteo (Honolulu / Pacific/Honolulu), CC BY 4.0 — falls back to the last cached
+  reading, then assets/sky/weather-sample.json
+
+Real-time ISS (International Space Station, NORAD 25544)
+- assets/sky/satellite.js — satellite.js v6.0.1 (dist/satellite.es.js), SGP4/SDP4 orbit
+  propagation; (c) 2013 Shashwat Kandadai and UCSC Jack Baskin School of Engineering,
+  MIT License (https://github.com/shashwatak/satellite-js); served locally, unmodified
+  apart from a one-line license banner
+- Orbital elements: live two-line elements fetched in the browser from CelesTrak
+  (celestrak.org GP data, NORAD 25544), falling back to wheretheiss.at; the last good TLE
+  is cached in localStorage and labelled as cached. With no TLE at all the ISS is hidden.
