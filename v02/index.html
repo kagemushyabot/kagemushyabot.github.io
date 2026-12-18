@@ -370,6 +370,66 @@
       #sky-popup { left: 1rem !important; right: 1rem; bottom: 4.8rem; top: auto !important; width: auto; max-height: 52vh; }
     }
 
+
+    /* v15 · ISS annotation card (same visual language as #sky-popup) */
+    #v15-iss-card {
+      position: fixed; z-index: 47;
+      width: min(22rem, calc(100vw - 2rem));
+      max-height: calc(100vh - 7rem);
+      overflow: auto;
+      padding: .95rem 1.05rem 1.05rem;
+      border: 1px solid rgba(125,222,184,.35);
+      background: rgba(6,10,20,.92);
+      color: #f2f0ea;
+      box-shadow: 0 18px 50px rgba(0,0,0,.45);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      opacity: 0;
+      transform: translate3d(0, 6px, 0);
+      transition: opacity .16s ease, transform .16s ease;
+      pointer-events: auto;
+    }
+    #v15-iss-card[hidden] { display: none; }
+    #v15-iss-card.is-on { opacity: 1; transform: none; }
+    #v15-iss-card .v15-close {
+      position: absolute; top: .35rem; right: .45rem;
+      width: 2rem; height: 2rem; border: 0; background: transparent;
+      color: rgba(242,240,234,.7); font-size: 1.35rem; line-height: 1; cursor: pointer;
+    }
+    #v15-iss-card .v15-close:hover { color: #fff; }
+    #v15-iss-card .v15-kicker {
+      display: block; font-size: .62rem; letter-spacing: .16em; text-transform: uppercase;
+      color: #7ddeb8; margin-bottom: .3rem;
+    }
+    #v15-iss-card .v15-title {
+      margin: 0 1.6rem .15rem 0;
+      font-family: 'IBM Plex Sans Condensed', sans-serif;
+      font-size: 1.25rem; font-weight: 600; letter-spacing: .02em;
+    }
+    #v15-iss-card .v15-sub { margin: 0 0 .55rem; font-size: .78rem; color: rgba(242,240,234,.6); }
+    #v15-iss-card .v15-facts {
+      display: grid; grid-template-columns: auto 1fr; gap: .28rem .8rem;
+      margin: .55rem 0 .7rem; font-size: .76rem;
+    }
+    #v15-iss-card .v15-facts dt { color: rgba(242,240,234,.55); white-space: nowrap; }
+    #v15-iss-card .v15-facts dd { margin: 0; color: #f2f0ea; }
+    #v15-iss-card .v15-desc { margin: 0 0 .45rem; font-size: .8rem; line-height: 1.55; color: rgba(242,240,234,.84); }
+    #v15-iss-card .v15-desc-en { margin: 0 0 .85rem; font-size: .74rem; line-height: 1.5; color: rgba(242,240,234,.6); }
+    #v15-iss-card .v15-nasa {
+      display: inline-flex; align-items: center; gap: .45rem;
+      padding: .5rem .85rem;
+      border: 1px solid rgba(125,222,184,.55);
+      background: rgba(125,222,184,.10);
+      color: #f2f0ea; text-decoration: none;
+      font-size: .78rem; letter-spacing: .04em;
+      transition: background .15s ease, border-color .15s ease, color .15s ease;
+    }
+    #v15-iss-card .v15-nasa:hover, #v15-iss-card .v15-nasa:focus-visible { background: #f2f0ea; color: #0c101c; border-color: #f2f0ea; }
+    #v15-iss-card .v15-nasa .v15-ext { font-size: .7rem; opacity: .75; }
+    @media (max-width: 640px) {
+      #v15-iss-card { left: 1rem !important; right: 1rem; bottom: 1rem; top: auto !important; width: auto; max-height: 60vh; }
+    }
+
     /* Realm portal buttons (CSS3D) — compact circular discs */
     .realm-portal {
       pointer-events: auto;
@@ -821,6 +881,15 @@
     <p class="sky-popup-desc"></p>
   </div>
 
+  <div id="v15-iss-card" role="dialog" aria-modal="false" aria-labelledby="v15-iss-title" hidden>
+    <button type="button" class="v15-close" aria-label="Close">×</button>
+    <span class="v15-kicker">Crewed space station · Low Earth orbit</span>
+    <h3 class="v15-title" id="v15-iss-title">International Space Station (ISS)</h3>
+    <p class="v15-sub">Orbiting Earth · ≈ 408 km altitude · ≈ 92 min per orbit</p>
+    <dl class="v15-facts"></dl>
+    <p class="v15-desc">A crewed space station orbiting Earth at about 408 km, circling the planet roughly every 90 minutes. With NASA's Spot the Station, anyone, anywhere in the world, can check when the ISS will pass over their own location.</p>
+    <a class="v15-nasa" href="https://spotthestation.nasa.gov/" target="_blank" rel="noopener noreferrer">NASA – Spot the Station <span class="v15-ext" aria-hidden="true">↗</span></a>
+  </div>
   <div id="view">
     <hr id="webgl-mount" style="display:none">
     <div id="css-layer"></div>
@@ -1205,11 +1274,45 @@
       lp.px = e.clientX;
       lp.py = e.clientY;
       const k = lp.touch ? 0.0048 : 0.004;
-      look.yaw -= dx * k;
-      look.pitch = lookPitchClamp(look.pitch - dy * k);
-      applyLookCamera();
+      if (!lp.touch && realmMode === 'ocean' && !realmTravel.active) {
+        /* v17 · deep-sea left-mouse drag: lower sensitivity, target only — the frame loop eases the view toward it */
+        if (!v17.armed) { v17.ty = look.yaw; v17.tp = look.pitch; v17.armed = true; v17.lastDrag = performance.now(); }
+        else if (v17.ext()) v17.resync();
+        v17.ty -= dx * V17_OCEAN_MOUSE_K;
+        v17.tp = lookPitchClamp(v17.tp - dy * V17_OCEAN_MOUSE_K);
+        v17.lastDrag = performance.now();
+      } else {
+        v17.armed = false;
+        look.yaw -= dx * k;
+        look.pitch = lookPitchClamp(look.pitch - dy * k);
+        applyLookCamera();
+      }
       if (e.cancelable) e.preventDefault();
     }, true);
+    /* v17 · deep-sea left-mouse look smoothing */
+    const V17_OCEAN_MOUSE_K = 0.0012;   /* rad per px (mouse elsewhere: 0.004) */
+    const V17_TAU = 0.2;               /* s, exponential ease time constant */
+    const v17 = {
+      armed: false, ty: 0, tp: 0, wy: 0, wp: 0, hasW: false, lastDrag: 0,
+      /* did something other than this smoother write look since our last write? */
+      ext() { return this.hasW && (look.yaw !== this.wy || look.pitch !== this.wp); },
+      resync() { this.ty = look.yaw; this.tp = look.pitch; this.wy = look.yaw; this.wp = look.pitch; },
+    };
+    function v17UpdateOceanLook(dt) {
+      if (realmMode !== 'ocean' || realmTravel.active) { v17.armed = false; v17.hasW = false; return; }
+      if (!v17.armed) { v17.hasW = false; return; }
+      if (v17.ext()) { v17.armed = false; v17.hasW = false; return; }   /* travel / script set the look: follow it, no jump back */
+      const a = 1 - Math.exp(-Math.max(dt, 0) / V17_TAU);
+      let dy = v17.ty - look.yaw;
+      let dp = v17.tp - look.pitch;
+      const dragging = !!(lookPress && lookPress.moved && !lookPress.touch);
+      if (!dragging && Math.abs(dy) < 2e-5 && Math.abs(dp) < 2e-5) { look.yaw = v17.ty; look.pitch = v17.tp; v17.armed = false; }
+      else { look.yaw += dy * a; look.pitch += dp * a; }
+      v17.wy = look.yaw; v17.wp = look.pitch; v17.hasW = true;
+      applyLookCamera();
+    }
+    window.__v17 = () => ({ armed: v17.armed, ty: v17.ty, tp: v17.tp, yaw: look.yaw, pitch: look.pitch, k: V17_OCEAN_MOUSE_K, tau: V17_TAU });
+
     function endLook(e, cancelled) {
       const lp = lookPress;
       if (!lp || e.pointerId !== lp.id) return;
@@ -2773,11 +2876,11 @@
       const sAlt = eph.sun.alt;
       const day = THREE.MathUtils.smoothstep(sAlt, -10, 6);
       u.uDay.value = day;
-      if (sAlt > -3) {
-        _oceanSun.copy(altAzToDir(sAlt, eph.sun.az));
+      if (sAlt > -6.3) {
+        _oceanSun.copy(altAzToDir(Math.max(sAlt, 0.3), eph.sun.az));
         const warm = THREE.MathUtils.smoothstep(sAlt, 0, 22);
         u.uSunCol.value.copy(_sunWarm).lerp(_sunWhite, warm);
-        u.uGlint.value = THREE.MathUtils.smoothstep(sAlt, -2, 3) * (0.55 + 0.45 * warm);
+        u.uGlint.value = THREE.MathUtils.smoothstep(sAlt, -6.3, 3) * (0.55 + 0.45 * warm);
       } else if (eph.moon.alt > -1) {
         _oceanSun.copy(altAzToDir(eph.moon.alt, eph.moon.az));
         u.uSunCol.value.copy(_moonCol);
@@ -2868,7 +2971,7 @@
               horSky += vec3(1.0, 0.93, 0.8) * uSkyDay * pow(max(cosA, 0.0), 8.0) * 0.08;
               /* v11: thin, light band right on the horizon seam (was 0.075 → 0.36); still hides the cyan ring */
               float seam = max(uHazeSeam, 0.02);
-              float haze = pow(1.0 - smoothstep(seam * 0.8, seam * 1.7, d), 1.35) * uHaze * 0.92;
+              float haze = pow(1.0 - smoothstep(seam * 0.8, seam * 1.7, d), 1.35) * uHaze;
               col = mix(col, horSky, haze);
             }
             gl_FragColor = vec4(col, 1.0);
@@ -2877,9 +2980,11 @@
         `,
       });
       const oceanDome = new THREE.Mesh(
-        new THREE.SphereGeometry(SKY_R * 1.02, 64, 40, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
+        new THREE.SphereGeometry(seaR * 1.005, 64, 40, 0, Math.PI * 2, Math.PI * 0.5, Math.PI * 0.5),
         oceanDomeMat,
       );
+      oceanDome.position.y = floorY - 0.03;
+      oceanDome.userData.v18OceanDome = true;
       groundGroup.add(oceanDome);
       oceanDomeMatRef = oceanDomeMat;
 
@@ -3466,12 +3571,15 @@
      */
     const BODY_SIZE_MUL = 0.76;
     const MOON_SIZE_VS_JUPITER = 1.18;
+    /* v13: the Sun and the Moon are drawn at half their v12 diameter (Hub and Space share this function). */
+    const V13_MOON_SHADOW_BRIGHTNESS = 0.20; /* v13: unlit Moon ≈ 80% dark (was 0.06 ≈ 94% dark) */
+    const V13_SUN_MOON_SCALE = 0.5;
     function bodyWorldDiameter(slug) {
-      if (slug === 'moon') return EPH.BODY_DIAMETERS_KM.jupiter * BODY_SCALE_KM * BODY_SIZE_MUL * MOON_SIZE_VS_JUPITER;
+      if (slug === 'moon') return EPH.BODY_DIAMETERS_KM.jupiter * BODY_SCALE_KM * BODY_SIZE_MUL * MOON_SIZE_VS_JUPITER * V13_SUN_MOON_SCALE;
       const raw = EPH.BODY_DIAMETERS_KM[slug] * BODY_SCALE_KM;
       if (slug === 'sun') {
         /* Only the Sun is capped: ≤ 1.45 × Jupiter's rendered diameter (still the largest body). */
-        return Math.min(raw, EPH.BODY_DIAMETERS_KM.jupiter * BODY_SCALE_KM * 1.45) * BODY_SIZE_MUL;
+        return Math.min(raw, EPH.BODY_DIAMETERS_KM.jupiter * BODY_SCALE_KM * 1.45) * BODY_SIZE_MUL * V13_SUN_MOON_SCALE;
       }
       return raw * BODY_SIZE_MUL;
     }
@@ -3909,6 +4017,7 @@
           uGlowAmt: { value: 0 },
           uSunDir: { value: new THREE.Vector3(0, 1, 0) },
           uDay: { value: 1 },
+          uHorizonDip: { value: 0.066 },
         },
         vertexShader: `
           varying vec3 vWorldPos;
@@ -3925,10 +4034,11 @@
           uniform float uGlowAmt;
           uniform vec3 uSunDir;
           uniform float uDay;
+          uniform float uHorizonDip;
           varying vec3 vWorldPos;
           void main() {
             vec3 dir = normalize(vWorldPos - cameraPosition);
-            float h = clamp(dir.y, 0.0, 1.0);
+            float h = clamp((dir.y + uHorizonDip) / (1.0 + uHorizonDip), 0.0, 1.0);
             vec3 col = mix(uHorizon, uZenith, pow(h, 0.55));
             vec3 sd = normalize(uSunDir);
             float cosA = dot(dir, sd);
@@ -3943,7 +4053,7 @@
         `,
       });
       const mesh = new THREE.Mesh(
-        new THREE.SphereGeometry(SKY_R * 1.05, 64, 40, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        new THREE.SphereGeometry(SKY_R * 1.05, 64, 40, 0, Math.PI * 2, 0, Math.PI * 0.65),
         mat,
       );
       mesh.frustumCulled = false;
@@ -4958,7 +5068,14 @@
         let a;
         if (b.slug === 'sun' || b.slug === 'moon') a = 1;
         else a = THREE.MathUtils.clamp((bodyLim - b.mag) / 1.2 + 0.15, 0, 1);
-        if (!inSpace && b.data.alt < -1.5) a = 0;
+        if (!inSpace) {
+          if (b.slug === 'sun' || b.slug === 'moon') {
+            if (b.data.alt < -9.0) a = 0;
+            else if (b.data.alt < -7.0) a *= THREE.MathUtils.clamp((b.data.alt + 9.0) / 2.0, 0, 1);
+          } else if (b.data.alt < -4.5) {
+            a = 0;
+          }
+        }
         /* v6: orbit uses the same illustrated body sprites as the hub (Earth's depth hides any behind the globe). */
         b.alpha = a;
         b.spr.material.opacity = a;
@@ -6564,6 +6681,7 @@
       buildRovSnow();
       ROV.group.position.copy(realmWorldPos('ocean'));
       buildRovFish();
+      buildRovCreatures(); /* v14: Dumbo octopus · Atolla crown jelly · Melanocetus anglerfish */
       webgl.shadowMap.enabled = true;
       webgl.shadowMap.type = THREE.PCFSoftShadowMap;
     }
@@ -6656,6 +6774,7 @@
         u[`uD${i}`].value.copy(_rovD);
       });
       updateRovFish(dt);
+      updateRovCreatures(dt);
       updateRovHud();
     }
 
@@ -7198,7 +7317,11 @@
       /* v11: horizon seam angle from the camera height above the water (fallback radius SKY_R * 0.98) */
       const hCam11 = Math.max(camera.position.y - rovWaterSurfaceY(), 0.05);
       const seaR11 = SKY_R * 0.98;
-      if (u.uHazeSeam) u.uHazeSeam.value = hCam11 / Math.sqrt(hCam11 * hCam11 + seaR11 * seaR11);
+      const dip18 = hCam11 / Math.sqrt(hCam11 * hCam11 + seaR11 * seaR11);
+      if (u.uHazeSeam) u.uHazeSeam.value = dip18;
+      if (skyDomeMesh && skyDomeMesh.material.uniforms.uHorizonDip) {
+        skyDomeMesh.material.uniforms.uHorizonDip.value = above && !celestial.space ? Math.min(dip18, 0.35) : 0;
+      }
     }
 
     /* ════ 1 · Space-mode FOV zoom (wheel + middle-button drag), damped, clamped ════ */
@@ -7748,7 +7871,7 @@
           const nz = Math.sqrt(1 - rr);
           const lit = nx * Lx + ny * Ly + nz * Lz;
           const f = smoothstep(-0.035, 0.05, lit);
-          const shade = 0.06 + 0.94 * f;
+          const shade = V13_MOON_SHADOW_BRIGHTNESS + (1 - V13_MOON_SHADOW_BRIGHTNESS) * f; /* v13: dark side ≈ 80% dark */
           px[o] *= shade; px[o + 1] *= shade; px[o + 2] *= shade * (f < 0.5 ? 1.08 : 1);
         }
       }
@@ -8488,6 +8611,7 @@
 
       if (phase === 'stream') updateStream(dt);
       updateRealmTravel(dt);
+      v17UpdateOceanLook(dt);
       /* Celestial sphere stays on the Hawaiʻi observer hub (alt/az frame). */
       skyGroup.position.copy(SPHERE_CENTER);
       weatherGroup.position.copy(SPHERE_CENTER);
@@ -8515,6 +8639,7 @@
       updateSurfaceBtn();
       updateCelestial(dt);
       updateIss();
+      v15Update();
       v7Frame(dt);
       v7FrameLate();
       v10Frame();
@@ -8538,9 +8663,976 @@
       if (e.key !== 'Escape' || (realmMode !== 'space' && realmMode !== 'ocean') || realmTravel.active || phase !== 'ready') return;
       const pop = document.getElementById('sky-popup');
       if (pop && !pop.hidden) return;
+      const v15c = document.getElementById('v15-iss-card');
+      if (v15c && !v15c.hidden) return; /* v15: first Esc closes the ISS card */
       travelToRealm('hub');
     }, true);
 
+    /* v13 test helper: Moon phase-texture shading — brightness ratio (phase texture / unshaded Moon texture) per disc pixel. */
+    Object.assign(window.__sky, {
+      v13MoonShade: () => {
+        const m = celestial.bodies.moon; const tex = m && m.spr.material.map; const base = bodyTextures.moon;
+        if (!tex || !tex.image || !base || !base.image) return null;
+        const size = tex.image.width;
+        const rd = (img) => { const c = document.createElement('canvas'); c.width = size; c.height = size; const g = c.getContext('2d'); g.drawImage(img, 0, 0, size, size); return g.getImageData(0, 0, size, size).data; };
+        const a = rd(tex.image); const b = rd(base.image);
+        const ratios = [];
+        for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) {
+          const nx = (((x + 0.5) / size) * 2 - 1) / BODY_DISC_FRAC; const ny = (1 - ((y + 0.5) / size) * 2) / BODY_DISC_FRAC;
+          if (nx * nx + ny * ny > 0.8 * 0.8) continue;
+          const o = (y * size + x) * 4;
+          if (b[o + 3] < 200) continue;
+          const lb = b[o] * 0.3 + b[o + 1] * 0.59 + b[o + 2] * 0.11; const la = a[o] * 0.3 + a[o + 1] * 0.59 + a[o + 2] * 0.11;
+          if (lb < 40) continue;
+          ratios.push(la / lb);
+        }
+        ratios.sort((p, q) => p - q);
+        const q = (f) => ratios[Math.min(ratios.length - 1, Math.floor(f * ratios.length))];
+        const dark = ratios.filter((v) => v < 0.5); const lit = ratios.filter((v) => v > 0.9);
+        const mean = (arr) => arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : null;
+        return { n: ratios.length, min: ratios[0], p05: q(0.05), median: q(0.5), max: ratios[ratios.length - 1],
+          darkMean: mean(dark), darkN: dark.length, litMean: mean(lit), litN: lit.length,
+          phase: tex.userData.v7 || null, shadowBrightness: V13_MOON_SHADOW_BRIGHTNESS, realm: realmMode };
+      },
+    });
+
+
+    /* ── v14 · Deep-sea creatures (Dumbo octopus · Atolla crown jelly · Melanocetus anglerfish) ───────── */
+    const V14 = { built: false, group: null, list: [], t: 0, frames: 0 };
+    const _v14a = new THREE.Vector3(); const _v14b = new THREE.Vector3(); const _v14box = new THREE.Box3();
+    const v14FloorY = (x, z) => rovHeight(x, z) - ROV_FLOOR_DROP;
+    /* portrait screens (phones) see a narrow horizontal field: pull the showcase / pass lanes inward */
+    const v14PortraitK = () => THREE.MathUtils.clamp((camera.aspect || 1.6) / 1.25, 0.26, 1);
+
+    function v14GlowTexture(inner, mid) {
+      const N = 128; const c = document.createElement('canvas'); c.width = N; c.height = N;
+      const g = c.getContext('2d');
+      const grd = g.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N / 2);
+      grd.addColorStop(0, inner); grd.addColorStop(0.22, mid); grd.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grd; g.fillRect(0, 0, N, N);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    }
+    function v14GlowSprite(tex, scale, opacity) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: true }));
+      s.scale.setScalar(scale); return s;
+    }
+    /** Lathe profile helper: pts = [[r, y], ...] */
+    const v14Prof = (pts) => pts.map(([r, y]) => new THREE.Vector2(r, y));
+    /** Tapered curved tube along a Catmull-Rom curve; radius r0 → r1, optional flattening. */
+    function v14Tube(points, r0, r1, tubular = 24, radial = 8, flat = 1) {
+      const curve = new THREE.CatmullRomCurve3(points);
+      const g = new THREE.TubeGeometry(curve, tubular, 1, radial, false);
+      const pos = g.attributes.position; const frames = curve.computeFrenetFrames(tubular, false);
+      const c = new THREE.Vector3();
+      for (let i = 0; i <= tubular; i += 1) {
+        const u = i / tubular; const r = THREE.MathUtils.lerp(r0, r1, Math.pow(u, 0.85));
+        curve.getPointAt(u, c);
+        for (let j = 0; j <= radial; j += 1) {
+          const k = i * (radial + 1) + j;
+          _v14a.fromBufferAttribute(pos, k).sub(c).multiplyScalar(r);
+          /* flatten along the binormal */
+          const bn = frames.binormals[i]; const d = _v14a.dot(bn);
+          _v14a.addScaledVector(bn, d * (flat - 1));
+          pos.setXYZ(k, c.x + _v14a.x, c.y + _v14a.y, c.z + _v14a.z);
+        }
+      }
+      g.computeVertexNormals();
+      return { geo: g, curve };
+    }
+
+    /* ───────────── 1 · Dumbo octopus (Grimpoteuthis) ───────────── */
+    function v14BuildDumbo() {
+      const root = new THREE.Group(); root.name = 'v14-dumbo';
+      const body = new THREE.Group(); root.add(body);
+      const skin = new THREE.MeshPhysicalMaterial({ color: 0xdcb3a2, roughness: 0.52, metalness: 0, transparent: true, opacity: 0.9,
+        sheen: 0.6, sheenColor: new THREE.Color(0xf6dccb), sheenRoughness: 0.6, side: THREE.DoubleSide });
+      const skinSoft = skin.clone(); skinSoft.opacity = 0.8;
+      /* mantle: rounded gelatinous bell, slightly taller than wide */
+      const mantle = new THREE.Mesh(new THREE.LatheGeometry(v14Prof([
+        [0.001, 0.50], [0.16, 0.485], [0.29, 0.43], [0.375, 0.33], [0.41, 0.19], [0.405, 0.04], [0.37, -0.09], [0.31, -0.19], [0.24, -0.25], [0.001, -0.27],
+      ]), 40), skin);
+      mantle.scale.set(1, 1, 0.94); body.add(mantle);
+      /* eyes: small glossy dark beads on the sides of the head, just above the fin bases */
+      const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x120d0c, roughness: 0.12, metalness: 0, clearcoat: 1 });
+      const eyes = [-1, 1].map((s) => {
+        const e = new THREE.Mesh(new THREE.SphereGeometry(0.052, 16, 12), eyeMat);
+        e.position.set(s * 0.3, 0.12, 0.26); e.scale.set(0.8, 1, 1); body.add(e); return e;
+      });
+      /* ear-like fins: broad rounded paddles on the upper mantle sides, hinged at the base */
+      const finShape = new THREE.Shape();
+      finShape.moveTo(0, -0.07);
+      finShape.bezierCurveTo(0.14, -0.1, 0.33, -0.12, 0.43, -0.02);
+      finShape.bezierCurveTo(0.5, 0.06, 0.44, 0.17, 0.3, 0.19);
+      finShape.bezierCurveTo(0.17, 0.2, 0.06, 0.12, 0, 0.07);
+      finShape.closePath();
+      const finGeo = new THREE.ExtrudeGeometry(finShape, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.012, bevelSegments: 3, curveSegments: 18 });
+      finGeo.translate(0, 0, -0.011);
+      const finGeoPaddle = new THREE.SphereGeometry(1, 28, 18);
+      const fins = [-1, 1].map((s) => {
+        const hinge = new THREE.Group(); hinge.position.set(s * 0.27, 0.27, -0.1);
+        const f = new THREE.Mesh(finGeoPaddle, skinSoft); f.scale.set(0.27, 0.17, 0.032); f.position.x = s * 0.24; f.rotation.z = s * 0.35; hinge.add(f);
+        hinge.rotation.y = s * -0.2;
+        body.add(hinge); return { hinge, s, baseY: hinge.rotation.y };
+      });
+      /* 8 short curved arms joined by a web → flared skirt beneath the mantle */
+      const skirt = new THREE.Group(); skirt.position.y = -0.2; body.add(skirt);
+      const NARM = 8; const SEG = 14; const RAD = NARM * 6;
+      const armDir = []; const armLen = [];
+      for (let i = 0; i < NARM; i += 1) { const a = (i / NARM) * Math.PI * 2 + Math.PI / NARM; armDir.push(a); armLen.push(0.5 + 0.05 * Math.sin(i * 2.3)); }
+      const pos = []; const uv = []; const idx = []; const tip = [];
+      for (let j = 0; j <= RAD; j += 1) {
+        const a = (j / RAD) * Math.PI * 2;
+        /* distance to nearest arm direction → web dips between arms, arm ribs bulge */
+        let dmin = Math.PI; let ai = 0;
+        armDir.forEach((ad, i) => { let d = Math.abs(((a - ad + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (d < dmin) { dmin = d; ai = i; } });
+        const rib = Math.pow(Math.max(0, Math.cos(dmin * NARM / 2)), 6);
+        for (let k = 0; k <= SEG; k += 1) {
+          const u = k / SEG;
+          const R = 0.2 + u * (0.2 + 0.1 * rib) - 0.04 * u * u;
+          const y = -u * (0.36 + 0.08 * rib) + 0.05 * Math.sin(u * Math.PI) ;
+          const curl = u * u * 0.06 * rib;
+          pos.push(Math.cos(a) * (R + curl), y + curl * 0.8, Math.sin(a) * (R + curl));
+          uv.push(u, j / RAD);
+          tip.push(u);
+        }
+      }
+      for (let j = 0; j < RAD; j += 1) for (let k = 0; k < SEG; k += 1) {
+        const a0 = j * (SEG + 1) + k; const b0 = (j + 1) * (SEG + 1) + k;
+        idx.push(a0, b0, a0 + 1, b0, b0 + 1, a0 + 1);
+      }
+      const skirtGeo = new THREE.BufferGeometry();
+      skirtGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      skirtGeo.setIndex(idx); skirtGeo.computeVertexNormals();
+      skirtGeo.userData.base = Float32Array.from(pos); skirtGeo.userData.u = Float32Array.from(tip);
+      const skirtMesh = new THREE.Mesh(skirtGeo, skinSoft); skirt.add(skirtMesh);
+      /* arm tips peeking out of the web edge */
+      const tips = armDir.map((a, i) => {
+        const L = 0.12;
+        const t = v14Tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.03, -0.05, 0), new THREE.Vector3(0.09, -0.07, 0), new THREE.Vector3(L + 0.03, -0.05, 0)], 0.03, 0.006, 8, 6);
+        const m = new THREE.Mesh(t.geo, skinSoft);
+        const R = 0.4 + 0.02; m.position.set(Math.cos(a) * R, -0.43, Math.sin(a) * R);
+        m.rotation.y = -a; skirt.add(m); return m;
+      });
+      root.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+      return { root, body, mantle, fins, skirt, skirtGeo, skirtMesh, eyes, tips };
+    }
+    function v14UpdateDumbo(D, t, dt) {
+      const C = D.c;
+      /* slow figure-eight drift + buoyant bob */
+      const w = t * 0.11 + 0.6;
+      const px = C.x + 0.85 * Math.sin(w);
+      const pz = C.z + 0.42 * Math.sin(2 * w + 0.8);
+      const floor = v14FloorY(px, pz);
+      const py = Math.max(C.y + 0.13 * Math.sin(t * 0.62) + 0.05 * Math.sin(t * 0.37 + 1.2), floor + 0.95);
+      const vx = 0.85 * 0.11 * Math.cos(w); const vz = 0.42 * 0.22 * Math.cos(2 * w + 0.8);
+      D.root.position.set(px, py, pz);
+      /* face along the drift, turning smoothly */
+      const want = Math.atan2(vx, vz);
+      let dy = want - D.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      D.yaw += dy * (1 - Math.exp(-dt * 0.8));
+      if (V14.preview) { D.yaw = 0; }
+      D.root.rotation.set(0.08 * Math.sin(t * 0.5), D.yaw, 0.07 * Math.sin(t * 0.43 + 0.7));
+      /* ear fins: alternating organic strokes (down-stroke faster) */
+      const flap = Math.sin(t * 2.3);
+      const stroke = Math.sign(flap) * Math.pow(Math.abs(flap), 0.8);
+      D.fins.forEach((F, i) => {
+        const ph = i === 0 ? 0 : 0.35;
+        const s2 = Math.sin(t * 2.3 - ph);
+        F.hinge.rotation.z = F.s * (0.1 + 0.32 * s2);
+        F.hinge.rotation.x = 0.18 * Math.cos(t * 2.3 - ph);
+      });
+      D.flap = stroke;
+      /* mantle gentle breathing */
+      const br = 1 + 0.018 * Math.sin(t * 1.15);
+      D.mantle.scale.set(br, 1 + 0.012 * Math.sin(t * 1.15 + 1), 0.94 * br);
+      /* webbed skirt: pulse + trailing wave from the mantle edge to the arm tips */
+      const g = D.skirtGeo; const p = g.attributes.position; const base = g.userData.base; const uu = g.userData.u;
+      for (let k = 0; k < p.count; k += 1) {
+        const u = uu[k]; const bx = base[k * 3]; const by = base[k * 3 + 1]; const bz = base[k * 3 + 2];
+        const a = Math.atan2(bz, bx);
+        const pulse = 1 + u * 0.07 * Math.sin(t * 1.15 - 0.6);
+        const wave = u * u * 0.035 * Math.sin(t * 1.7 - u * 3.2 + a * 2.0);
+        p.setXYZ(k, bx * pulse, by + wave - u * 0.02 * Math.sin(t * 0.62), bz * pulse);
+      }
+      p.needsUpdate = true; g.computeVertexNormals();
+      D.skirt.rotation.x = 0.06 * Math.sin(t * 0.62 - 0.9) - 0.8 * vz * 0.6;
+      D.skirt.rotation.z = 0.05 * Math.sin(t * 0.47) + 0.8 * vx * 0.6;
+      D.phase = t * 2.3;
+    }
+
+    /* ───────────── 2 · Crown jellyfish (Atolla wyvillei) ───────────── */
+    function v14BuildAtolla() {
+      const root = new THREE.Group(); root.name = 'v14-atolla';
+      const bell = new THREE.Group(); root.add(bell);
+      const RB = 0.6;
+      const bellMat = new THREE.MeshPhysicalMaterial({ color: 0xb8685e, roughness: 0.28, metalness: 0, transparent: true, opacity: 0.42,
+        side: THREE.DoubleSide, depthWrite: false, clearcoat: 0.5, clearcoatRoughness: 0.3,
+        emissive: new THREE.Color(0x1d6f86), emissiveIntensity: 0.0 });
+      /* travelling bioluminescent wave around the coronal margin */
+      const glowU = { uGlowT: { value: 0 }, uGlowK: { value: 1 } };
+      bellMat.onBeforeCompile = (sh) => {
+        sh.uniforms.uGlowT = glowU.uGlowT; sh.uniforms.uGlowK = glowU.uGlowK;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vV14P;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvV14P = position;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uGlowT; uniform float uGlowK; varying vec3 vV14P;')
+          .replace('#include <emissivemap_fragment>', [
+            '#include <emissivemap_fragment>',
+            '{ float rr = length(vV14P.xz) / 0.6;',
+            '  float rim = smoothstep(0.62, 0.98, rr) * (1.0 - smoothstep(0.1, 0.34, vV14P.y));',
+            '  float ang = atan(vV14P.z, vV14P.x);',
+            '  float wave = pow(0.5 + 0.5 * sin(ang * 2.0 - uGlowT * 2.4), 3.0);',
+            '  float pulse = 0.55 + 0.45 * sin(uGlowT * 1.3);',
+            '  totalEmissiveRadiance += vec3(0.16, 0.62, 0.78) * rim * (0.12 + 0.9 * wave * pulse) * uGlowK; }',
+          ].join('\n'));
+      };
+      bellMat.customProgramCacheKey = () => 'v14atolla';
+      /* bell profile: dome → coronal groove (crown furrow) → flared, scalloped margin */
+      const prof = v14Prof([
+        [0.001, 0.5], [0.14, 0.49], [0.27, 0.455], [0.38, 0.39], [0.46, 0.3], [0.515, 0.2], [0.55, 0.1], [0.565, 0.02],
+        [0.545, -0.03], [0.525, -0.06], [0.55, -0.1], [0.585, -0.15], [0.6, -0.2], [0.585, -0.235], [0.55, -0.24],
+      ]);
+      const bellGeo = new THREE.LatheGeometry(prof, 88);
+      {
+        const p = bellGeo.attributes.position;
+        for (let i = 0; i < p.count; i += 1) {
+          const x = p.getX(i); const y = p.getY(i); const z = p.getZ(i);
+          const r = Math.hypot(x, z); if (r < 1e-4) continue;
+          const a = Math.atan2(z, x);
+          const m = THREE.MathUtils.smoothstep(r, 0.5, 0.6) * THREE.MathUtils.smoothstep(-y, 0.02, 0.2);
+          const sc = 1 + 0.035 * Math.cos(a * 22) * m;
+          const yy = y + (y < -0.12 ? 0.018 * Math.cos(a * 22) * m : 0);
+          p.setXYZ(i, x * sc, yy, z * sc);
+        }
+        bellGeo.computeVertexNormals();
+      }
+      const bellMesh = new THREE.Mesh(bellGeo, bellMat); bellMesh.renderOrder = 3; bell.add(bellMesh);
+      /* deep crimson stomach / manubrium visible through the bell */
+      const gutMat = new THREE.MeshStandardMaterial({ color: 0x6e0f1c, roughness: 0.55, metalness: 0, emissive: 0x2a0308, emissiveIntensity: 0.6 });
+      const gut = new THREE.Mesh(new THREE.LatheGeometry(v14Prof([
+        [0.001, 0.3], [0.12, 0.28], [0.22, 0.2], [0.26, 0.1], [0.24, 0.0], [0.17, -0.08], [0.1, -0.16], [0.07, -0.24], [0.001, -0.27],
+      ]), 32), gutMat);
+      bell.add(gut);
+      /* radial canals + gonads hinted as darker spokes on the subumbrella */
+      const gonadMat = new THREE.MeshStandardMaterial({ color: 0x8a1a24, roughness: 0.5 });
+      for (let i = 0; i < 4; i += 1) {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        const go = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 8), gonadMat);
+        go.scale.set(1, 0.55, 0.7); go.position.set(Math.cos(a) * 0.2, 0.06, Math.sin(a) * 0.2); bell.add(go);
+      }
+      /* trailing oral arms under the manubrium */
+      const oralMat = new THREE.MeshStandardMaterial({ color: 0x7d2530, roughness: 0.5, transparent: true, opacity: 0.7, side: THREE.DoubleSide });
+      const orals = [];
+      for (let i = 0; i < 4; i += 1) {
+        const a = (i / 4) * Math.PI * 2;
+        const pivot = new THREE.Group(); pivot.position.set(Math.cos(a) * 0.05, -0.24, Math.sin(a) * 0.05);
+        const tb = v14Tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.02, -0.14, 0.01), new THREE.Vector3(-0.01, -0.3, 0.03), new THREE.Vector3(0.03, -0.44, 0.0)], 0.035, 0.008, 12, 6, 0.45);
+        pivot.add(new THREE.Mesh(tb.geo, oralMat)); pivot.rotation.y = -a; bell.add(pivot); orals.push(pivot);
+      }
+      /* tentacles: ring of fine curved tentacles + one long hypertrophied trailing tentacle */
+      const tentMat = new THREE.MeshStandardMaterial({ color: 0xa8554c, roughness: 0.45, transparent: true, opacity: 0.62 });
+      const tentacles = [];
+      const NT = 20;
+      for (let i = 0; i < NT; i += 1) {
+        const a = (i / NT) * Math.PI * 2;
+        const hypert = i === 3;
+        const L = hypert ? 2.6 : 0.75 + 0.25 * ((i * 7) % 5) / 4;
+        const segs = hypert ? 9 : 4;
+        const chain = []; let parent = null;
+        const pivot = new THREE.Group(); pivot.position.set(Math.cos(a) * 0.575, -0.2, Math.sin(a) * 0.575); pivot.rotation.y = -a;
+        bell.add(pivot); parent = pivot;
+        const segLen = L / segs;
+        for (let k = 0; k < segs; k += 1) {
+          const j = new THREE.Group(); if (k > 0) j.position.y = -segLen;
+          const r0 = (hypert ? 0.016 : 0.009) * (1 - 0.75 * k / segs); const r1 = (hypert ? 0.016 : 0.009) * (1 - 0.75 * (k + 1) / segs);
+          const m = new THREE.Mesh(new THREE.CylinderGeometry(Math.max(r1, 0.0015), r0, segLen, 5, 1, true), tentMat);
+          m.position.y = -segLen / 2; j.add(m); parent.add(j); chain.push(j); parent = j;
+        }
+        pivot.rotation.z = hypert ? -0.25 : -0.55;
+        tentacles.push({ pivot, chain, a, hypert, baseTilt: pivot.rotation.z, ph: i * 0.7 });
+      }
+      bell.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+      return { root, bell, bellMesh, glowU, tentacles, orals, gut };
+    }
+    function v14UpdateAtolla(A, t) {
+      const C = A.c;
+      /* medusa pulse: quick contraction, slow relaxation */
+      const cyc = (t * 0.42) % 1;
+      const contract = cyc < 0.32 ? Math.sin((cyc / 0.32) * Math.PI / 2) : Math.pow(1 - (cyc - 0.32) / 0.68, 1.6);
+      A.contract = contract;
+      /* propulsion surge: rises during contraction, sinks slowly while relaxing */
+      const surge = cyc < 0.32 ? -0.05 + 0.2 * Math.sin((cyc / 0.32) * Math.PI / 2) : 0.15 - 0.2 * (cyc - 0.32) / 0.68;
+      const px = C.x + 0.5 * Math.sin(t * 0.07 + 1.0);
+      const pz = C.z + 0.35 * Math.sin(t * 0.05 + 0.3);
+      const py = C.y + surge + 0.12 * Math.sin(t * 0.13);
+      A.root.position.set(px, py, pz);
+      A.root.rotation.set(0.1 * Math.sin(t * 0.21) + 0.06, 0.25 * Math.sin(t * 0.06), 0.12 * Math.sin(t * 0.17 + 2.0) - 0.05);
+      /* squash-and-stretch of the bell */
+      A.bell.scale.set(1 + 0.07 * contract, 1 - 0.17 * contract, 1 + 0.07 * contract);
+      A.glowU.uGlowT.value = t;
+      A.glowU.uGlowK.value = ROV.lightK;
+      /* tentacles: lagged sinusoidal sway, the long one trails and drifts */
+      A.tentacles.forEach((T) => {
+        T.chain.forEach((j, k) => {
+          const lag = k * 0.55;
+          const amp = (T.hypert ? 0.07 : 0.11) * (0.5 + k * 0.25);
+          j.rotation.x = amp * Math.sin(t * 1.25 - lag + T.ph) + (T.hypert ? 0.05 : 0.1) * (k === 0 ? 0 : 1);
+          j.rotation.z = amp * 0.7 * Math.sin(t * 0.9 - lag + T.ph * 1.3 + 1.0);
+        });
+        T.pivot.rotation.z = T.baseTilt + 0.12 * contract * (T.hypert ? 0.3 : 1) + 0.05 * Math.sin(t * 0.8 + T.ph);
+      });
+      A.orals.forEach((o, i) => { o.rotation.x = 0.12 * Math.sin(t * 1.1 - 0.8 + i * 1.5); o.rotation.z = 0.1 * Math.sin(t * 0.9 + i); });
+      A.phase = cyc;
+    }
+
+    /* ───────────── 3 · Humpback anglerfish (Melanocetus johnsonii) ───────────── */
+    function v14BuildAngler() {
+      const root = new THREE.Group(); root.name = 'v14-angler';
+      const body = new THREE.Group(); root.add(body);
+      /* body faces +Z (mouth forward) */
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0x5c463c, roughness: 0.88, emissive: 0x140d0a, emissiveIntensity: 0.5, metalness: 0 });
+      skinMat.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vV14L;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvV14L = position;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vV14L;\nfloat v14h(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\nfloat v14n(vec3 p){ vec3 i = floor(p); vec3 f = fract(p); f = f*f*(3.0-2.0*f);\n  return mix(mix(mix(v14h(i), v14h(i+vec3(1,0,0)), f.x), mix(v14h(i+vec3(0,1,0)), v14h(i+vec3(1,1,0)), f.x), f.y), mix(mix(v14h(i+vec3(0,0,1)), v14h(i+vec3(1,0,1)), f.x), mix(v14h(i+vec3(0,1,1)), v14h(i+vec3(1,1,1)), f.x), f.y), f.z); }')
+          .replace('#include <color_fragment>', '#include <color_fragment>\n{ float n = v14n(vV14L * 38.0) * 0.6 + v14n(vV14L * 110.0) * 0.4; diffuseColor.rgb *= 0.72 + 0.5 * n; }');
+      };
+      skinMat.customProgramCacheKey = () => 'v14angler';
+      const bod = new THREE.Mesh(new THREE.SphereGeometry(0.5, 48, 32), skinMat);
+      bod.scale.set(0.82, 0.98, 1.0);
+      {
+        /* carve the gaping, oblique mouth: the front face below the brow is cut back into a dark cavity */
+        const bp = bod.geometry.attributes.position;
+        for (let i = 0; i < bp.count; i += 1) {
+          const x = bp.getX(i); const y = bp.getY(i); const z = bp.getZ(i);
+          if (z <= 0.05) continue;
+          const lip = 0.1 - 0.22 * (z / 0.5);            /* oblique mouth line: high at the front */
+          const below = THREE.MathUtils.smoothstep(lip - y, -0.02, 0.12) * THREE.MathUtils.smoothstep(z, 0.12, 0.36);
+          bp.setXYZ(i, x * (1 - 0.3 * below), y + 0.02 * below, z - 0.2 * below);
+        }
+        bod.geometry.computeVertexNormals();
+      }
+      body.add(bod);
+      /* upturned lower jaw */
+      const jaw = new THREE.Group(); jaw.position.set(0, -0.24, 0.16); body.add(jaw);
+      const lower = new THREE.Mesh(new THREE.SphereGeometry(0.36, 32, 20, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55), skinMat);
+      lower.scale.set(0.9, 0.62, 1.2); lower.position.z = 0.08; jaw.add(lower);
+      jaw.rotation.x = -0.5;
+      /* mouth interior */
+      const mouth = new THREE.Mesh(new THREE.SphereGeometry(0.33, 24, 16), new THREE.MeshStandardMaterial({ color: 0x0b0607, roughness: 1 }));
+      mouth.scale.set(0.78, 0.62, 0.7); mouth.position.set(0, -0.06, 0.26); body.add(mouth);
+      mouth.material.color.setHex(0x1a0a0c);
+      /* fine semi-translucent needle teeth on both jaws, curving inward */
+      const toothMat = new THREE.MeshStandardMaterial({ color: 0xd9d3c6, roughness: 0.3, transparent: true, opacity: 0.78 });
+      const toothGeo = new THREE.ConeGeometry(0.011, 0.1, 5);
+      const teeth = [];
+      for (let i = 0; i < 13; i += 1) {
+        const f = (i / 12) * 2 - 1; const x = f * 0.27;
+        const zz = 0.49 - 0.12 * f * f;
+        const up = new THREE.Mesh(toothGeo, toothMat); up.position.set(x * 0.9, 0.07 - 0.05 * f * f, zz);
+        up.rotation.x = Math.PI - 0.25; up.rotation.z = -f * 0.2; up.scale.y = 0.7 + 0.6 * ((i * 3) % 4) / 3; body.add(up);
+        const lo = new THREE.Mesh(toothGeo, toothMat); lo.position.set(x * 0.85, 0.2, 0.42 - 0.1 * f * f);
+        lo.rotation.x = -0.2; lo.scale.y = 0.8 + 0.7 * ((i * 5) % 4) / 3; jaw.add(lo);
+        teeth.push(up, lo);
+      }
+      /* small eye */
+      const eyeMat = new THREE.MeshPhysicalMaterial({ color: 0x0a0c10, roughness: 0.1, clearcoat: 1 });
+      [-1, 1].forEach((s) => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 8), eyeMat); e.position.set(s * 0.3, 0.12, 0.33); body.add(e); });
+      /* tail stem + caudal fin (undulates) */
+      const tail = new THREE.Group(); tail.position.set(0, 0.0, -0.46); body.add(tail);
+      const stem = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 14), skinMat); stem.scale.set(0.55, 0.75, 1.1); stem.position.z = -0.08; tail.add(stem);
+      const finMat = new THREE.MeshStandardMaterial({ color: 0x4a3a33, roughness: 0.8, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+      const caudShape = new THREE.Shape();
+      caudShape.moveTo(0, 0); caudShape.quadraticCurveTo(-0.2, 0.2, -0.36, 0.2); caudShape.quadraticCurveTo(-0.3, 0, -0.36, -0.2); caudShape.quadraticCurveTo(-0.2, -0.2, 0, 0);
+      const caudGeo = new THREE.ShapeGeometry(caudShape, 12); caudGeo.rotateY(-Math.PI / 2);
+      const caudal = new THREE.Mesh(caudGeo, finMat); caudal.position.z = -0.2; tail.add(caudal);
+      /* small dorsal + anal fins near the tail */
+      const dShape = new THREE.Shape(); dShape.moveTo(0, 0); dShape.quadraticCurveTo(-0.08, 0.14, -0.24, 0.1); dShape.lineTo(-0.2, 0); dShape.closePath();
+      const dGeo = new THREE.ShapeGeometry(dShape, 8); dGeo.rotateY(-Math.PI / 2);
+      const dors = new THREE.Mesh(dGeo, finMat); dors.position.set(0, 0.12, -0.02); tail.add(dors);
+      const anal = new THREE.Mesh(dGeo, finMat); anal.position.set(0, -0.12, -0.02); anal.scale.y = -1; tail.add(anal);
+      /* pectoral fins: small rounded fans on the flanks */
+      const pShape = new THREE.Shape(); pShape.moveTo(0, 0); pShape.quadraticCurveTo(-0.12, 0.1, -0.26, 0.04); pShape.quadraticCurveTo(-0.2, -0.06, 0, -0.03); pShape.closePath();
+      const pGeo = new THREE.ShapeGeometry(pShape, 10); pGeo.rotateY(-Math.PI / 2);
+      const pects = [-1, 1].map((s) => {
+        const h = new THREE.Group(); h.position.set(s * 0.38, -0.06, 0.02);
+        const m = new THREE.Mesh(pGeo, finMat); m.scale.x = s; h.add(m); h.rotation.y = s * 0.6; body.add(h); return { h, s };
+      });
+      /* illicium: slender stalk from the brow, arching forward over the mouth */
+      const illi = new THREE.Group(); illi.position.set(0, 0.4, 0.2); body.add(illi);
+      const stalk = v14Tube([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.26, 0.05), new THREE.Vector3(0, 0.36, 0.24), new THREE.Vector3(0, 0.3, 0.46), new THREE.Vector3(0, 0.2, 0.58)], 0.016, 0.01, 28, 6);
+      illi.add(new THREE.Mesh(stalk.geo, new THREE.MeshStandardMaterial({ color: 0x6a564a, roughness: 0.8 })));
+      const escaPos = new THREE.Vector3(0, 0.17, 0.6);
+      const esca = new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 12), new THREE.MeshStandardMaterial({ color: 0xdff6f4, emissive: 0xbfeef2, emissiveIntensity: 2.2, roughness: 0.4 }));
+      esca.position.copy(escaPos); illi.add(esca);
+      const glowTex = v14GlowTexture('rgba(235,255,255,0.95)', 'rgba(150,225,235,0.38)');
+      const glow = v14GlowSprite(glowTex, 0.42, 0.85); glow.position.copy(escaPos); illi.add(glow);
+      /* tiny soft light so the lure lights the fish's own brow and stalk */
+      const lureLight = new THREE.PointLight(0xc8f1f4, 0.0, 1.8, 2); lureLight.position.copy(escaPos).add(new THREE.Vector3(0, -0.02, 0.02)); illi.add(lureLight);
+      root.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+      return { root, body, tail, jaw, pects, illi, esca, glow, lureLight };
+    }
+    function v14UpdateAngler(F, t) {
+      const C = F.c;
+      /* slow cruise back and forth along the rocky margin */
+      const w = t * 0.075;
+      const s = Math.sin(w);
+      const px = C.x + 1.25 * s;
+      const pz = C.z + 0.3 * Math.sin(w * 2.0 + 1.0) + 0.1 * s;
+      const floor = v14FloorY(px, pz);
+      const py = Math.max(C.y + 0.1 * Math.sin(t * 0.5 + 0.4), floor + 0.75);
+      const vx = 1.25 * 0.075 * Math.cos(w); const vz = 0.3 * 0.15 * Math.cos(w * 2.0 + 1.0) + 0.1 * 0.075 * Math.cos(w);
+      F.root.position.set(px, py, pz);
+      const want = Math.atan2(vx, vz);
+      let dy = want - F.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      F.yaw += dy * 0.03;
+      F.root.rotation.set(0.05 * Math.sin(t * 0.45), F.yaw + 0.08 * Math.sin(t * 0.9), 0.04 * Math.sin(t * 0.37));
+      /* tail undulation + body sway */
+      F.tail.rotation.y = 0.38 * Math.sin(t * 1.9);
+      F.body.rotation.y = 0.05 * Math.sin(t * 1.9 - 0.8);
+      F.pects.forEach((P, i) => { P.h.rotation.z = P.s * (0.25 + 0.35 * Math.sin(t * 5.2 + i * 0.9)); P.h.rotation.x = 0.2 * Math.sin(t * 5.2 - 0.6 + i); });
+      F.jaw.rotation.x = -0.42 + 0.05 * Math.sin(t * 0.7);
+      /* illicium pendulum sway + lure pulse */
+      F.illi.rotation.x = 0.1 * Math.sin(t * 1.3);
+      F.illi.rotation.z = 0.12 * Math.sin(t * 0.95 + 0.5);
+      const pulse = 0.72 + 0.28 * Math.sin(t * 1.7) * Math.sin(t * 0.43 + 1.0);
+      F.esca.material.emissiveIntensity = 1.6 + 1.4 * pulse;
+      F.glow.material.opacity = (0.55 + 0.4 * pulse) * ROV.lightK;
+      F.lureLight.intensity = 0.32 * pulse * ROV.lightK;
+      F.phase = t * 1.9;
+    }
+
+    /* ── v14 · rare encounters ─────────────────────────────────────────────────────────────────────
+     * Normal Deep-Sea exploration: the abyss is normally empty. Each species runs its own sparse cycle:
+     * after a long absent cooldown (first 80–150 s after entering, then 110–230 s after each cycle) it
+     * gets ONE low-probability chance (32 %) to appear — and only if no other creature is passing.
+     * An encounter lasts ≈ 64 s: the animal emerges from the distant darkness (≈ 24–27 m out, lost in the
+     * fog), drifts slowly past the dim outer perimeter of the ROV light and glides back out into the dark.
+     * Preview mode (window.__sky.v14Creatures.previewEncounter) is for verification / snapshots only. */
+    const V14_RARE = {
+      firstDelay: [80, 150], cooldown: [110, 230], chance: 0.32,
+      approachS: 24, passS: 16, leaveS: 24,
+      farDist: 26, passDist: 8.2,
+    };
+    V14.preview = false; V14.wasUnder = false; V14.diveT = 0; V14.active = null; V14.enc = null;
+    V14.log = []; V14.rng = Math.random;
+    const v14rr = (a, b) => a + V14.rng() * (b - a);
+
+    function v14ResetNormal() {
+      V14.preview = false; V14.active = null; V14.enc = null; V14.diveT = 0;
+      V14.list.forEach((e, i) => {
+        e.state = 'absent'; e.nextAt = v14rr(V14_RARE.firstDelay[0], V14_RARE.firstDelay[1]) + i * 12;
+        e.o.root.visible = false; e.encounters = e.encounters || 0; e.cycles = 0;
+      });
+    }
+    function v14StartEncounter(e) {
+      /* anchor the pass to the ROV's current position + heading */
+      const g = ROV.group.position;
+      const cx = camera.position.x - g.x; const cz = camera.position.z - g.z;
+      const fx = -Math.sin(look.yaw); const fz = -Math.cos(look.yaw);
+      const rx = -fz; const rz = fx;
+      const side = e.side * v14PortraitK();
+      const mk = (fwd, lat) => new THREE.Vector3(cx + fx * fwd + rx * lat, 0, cz + fz * fwd + rz * lat);
+      const F = V14_RARE.farDist; const P = V14_RARE.passDist;
+      const path = e.id === 'dumbo'
+        ? [mk(F, -side * 7), mk(P + 3, -side * 4.6), mk(P, -side * 3.4), mk(P + 3, side * 1.2), mk(F, side * 6)]
+        : e.id === 'atolla'
+          ? [mk(F + 1, side * 8), mk(P + 4, side * 5.2), mk(P + 0.5, side * 3.6), mk(P + 4, side * 1.0), mk(F + 1, -side * 4)]
+          : [mk(F - 1, side * 9), mk(P + 3, side * 5.4), mk(P - 0.4, side * 4.2), mk(P + 3, side * 1.4), mk(F - 1, -side * 5)];
+      V14.enc = { id: e.id, t: 0, curve: new THREE.CatmullRomCurve3(path, false, 'centripetal', 0.5), anchor: [cx, cz] };
+      V14.active = e.id; e.state = 'encounter'; e.encounters += 1;
+      e.o.root.visible = true;
+      V14.log.push({ id: e.id, startDiveT: +V14.diveT.toFixed(1) });
+    }
+    function v14EncounterPlace(e, dt) {
+      const E = V14.enc; const o = e.o;
+      E.t += dt;
+      const A = V14_RARE.approachS; const P = V14_RARE.passS; const L = V14_RARE.leaveS;
+      let u;
+      /* approach covers u 0→0.38, slow pass 0.38→0.62, leave 0.62→1 */
+      if (E.t < A) u = 0.38 * THREE.MathUtils.smootherstep(E.t / A, 0, 1) * 0.6 + 0.38 * (E.t / A) * 0.4;
+      else if (E.t < A + P) u = 0.38 + 0.24 * ((E.t - A) / P);
+      else u = 0.62 + 0.38 * (0.4 * ((E.t - A - P) / L) + 0.6 * THREE.MathUtils.smootherstep((E.t - A - P) / L, 0, 1));
+      u = THREE.MathUtils.clamp(u, 0, 1);
+      const p = E.curve.getPoint(u); const tan = E.curve.getTangent(u);
+      const t = V14.t;
+      if (e.id === 'atolla') {
+        o.root.position.set(p.x, o.c.y + 0.1 * Math.sin(t * 0.13), p.z);
+        o.root.position.y += 0; /* surge applied in body animation via bell only */
+      } else {
+        const h = e.id === 'dumbo' ? 1.35 : 0.95;
+        o.root.position.set(p.x, v14FloorY(p.x, p.z) + h + (e.id === 'dumbo' ? 0.12 * Math.sin(t * 0.62) : 0.08 * Math.sin(t * 0.5)), p.z);
+      }
+      if (e.id !== 'atolla') {
+        const want = Math.atan2(tan.x, tan.z);
+        let dy = want - o.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        o.yaw += dy * (1 - Math.exp(-dt * 0.6));
+        o.root.rotation.y = o.yaw;
+      }
+      e.u = u;
+      if (E.t >= A + P + L) {
+        o.root.visible = false; e.state = 'absent'; V14.active = null; V14.enc = null;
+        e.nextAt = V14.diveT + v14rr(V14_RARE.cooldown[0], V14_RARE.cooldown[1]);
+        V14.log[V14.log.length - 1].endDiveT = +V14.diveT.toFixed(1);
+      }
+    }
+    function v14ScheduleRare(dt) {
+      V14.diveT += dt;
+      if (V14.active) { const e = V14.list.find((x) => x.id === V14.active); v14EncounterPlace(e, dt); return; }
+      for (const e of V14.list) {
+        if (V14.diveT < e.nextAt) continue;
+        e.cycles += 1;
+        if (V14.rng() < V14_RARE.chance) { v14StartEncounter(e); v14EncounterPlace(e, 0); return; }
+        e.nextAt = V14.diveT + v14rr(V14_RARE.cooldown[0], V14_RARE.cooldown[1]);
+      }
+    }
+
+    function buildRovCreatures() {
+      if (V14.built) return;
+      V14.built = true;
+      V14.group = new THREE.Group(); V14.group.name = 'v14-creatures';
+      ROV.group.add(V14.group);
+      /* abyss-local coordinates: world = local + ROV.group.position; floor local y = rovHeight − ROV_FLOOR_DROP */
+      const dumbo = v14BuildDumbo();
+      dumbo.c = new THREE.Vector3(-1.9 * v14PortraitK(), 0, -5.6 - 1.2 * (1 - v14PortraitK())); dumbo.c.y = v14FloorY(dumbo.c.x, dumbo.c.z) + 1.35;
+      dumbo.yaw = 0.15; dumbo.species = 'Dumbo octopus (Grimpoteuthis sp.)'; dumbo.phase = 0;
+      V14.group.add(dumbo.root);
+      const atolla = v14BuildAtolla();
+      atolla.c = new THREE.Vector3(2.4 * v14PortraitK(), -0.35, -8.2 - 1.5 * (1 - v14PortraitK()));
+      atolla.species = 'Crown jellyfish (Atolla wyvillei)'; atolla.phase = 0;
+      V14.group.add(atolla.root);
+      const angler = v14BuildAngler();
+      angler.c = new THREE.Vector3(0.95 * v14PortraitK(), 0, -5.6 + (0.8 * (1 - v14PortraitK()))); angler.c.y = v14FloorY(angler.c.x, angler.c.z) + 0.95;
+      angler.yaw = Math.PI / 2 + 0.55; angler.species = 'Deep-sea humpback anglerfish (Melanocetus johnsonii)'; angler.phase = 0;
+      V14.group.add(angler.root);
+      V14.list = [
+        { id: 'dumbo', o: dumbo, side: 1, baseC: [-1.9, -5.6, 1.2], update: (dt) => v14UpdateDumbo(dumbo, V14.t, dt), joints: () => ({ finL: dumbo.fins[0].hinge.rotation.z, finR: dumbo.fins[1].hinge.rotation.z, skirtRotX: dumbo.skirt.rotation.x }) },
+        { id: 'atolla', o: atolla, side: 1, baseC: [2.4, -8.2, 1.5], update: () => v14UpdateAtolla(atolla, V14.t), joints: () => ({ bellScaleY: atolla.bell.scale.y, tentacle: atolla.tentacles[0].chain[1].rotation.x, longTentacle: atolla.tentacles[3].chain[4].rotation.x }) },
+        { id: 'angler', o: angler, side: 1, baseC: [0.95, -5.6, -0.8], update: () => v14UpdateAngler(angler, V14.t), joints: () => ({ tail: angler.tail.rotation.y, pectoral: angler.pects[0].h.rotation.z, illicium: angler.illi.rotation.x }) },
+      ];
+      V14.list.forEach((e) => e.update(0.016));
+      v14ResetNormal();
+    }
+    function updateRovCreatures(dt) {
+      if (!V14.built) return;
+      V14.group.visible = ROV.group.visible;
+      if (ROV.under && !V14.wasUnder) { v14ResetNormal(); }
+      V14.wasUnder = ROV.under;
+      if (!ROV.under) return;
+      V14.t += reduced ? dt * 0.5 : dt;
+      V14.frames += 1;
+      V14.list.forEach((e) => e.update(dt));
+      if (V14.preview) {
+        V14.list.forEach((e) => {
+          const show = V14.preview === 'all' || V14.preview === e.id;
+          e.o.root.visible = show; e.state = show ? 'preview' : 'absent';
+        });
+        return;
+      }
+      v14ScheduleRare(dt);
+      V14.list.forEach((e) => { if (e.id !== V14.active) { e.o.root.visible = false; e.state = 'absent'; } });
+    }
+    function v14CreatureStats() {
+      if (!V14.built) return { built: false, realm: realmMode, creatures: [] };
+      const cam = camera; cam.updateMatrixWorld(true);
+      const frustum = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+      const visibleInTree = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
+      return {
+        built: true, realm: realmMode, under: ROV.under, t: V14.t, frames: V14.frames, groupVisible: V14.group.visible,
+        mode: V14.preview ? 'preview' : 'normal', preview: V14.preview || null, diveT: +V14.diveT.toFixed(2),
+        active: V14.active, encounterU: V14.enc ? +(V14.list.find((x) => x.id === V14.active).u || 0).toFixed(3) : null,
+        rare: { ...V14_RARE }, log: V14.log.slice(),
+        schedule: V14.list.map((e) => ({ id: e.id, state: e.state, nextAt: +(+e.nextAt).toFixed(1), inS: +(e.nextAt - V14.diveT).toFixed(1), cycles: e.cycles, encounters: e.encounters })),
+        creatures: V14.list.map((e) => {
+          const o = e.o; o.root.updateMatrixWorld(true);
+          o.root.getWorldPosition(_v14a);
+          _v14b.copy(_v14a).project(cam);
+          _v14box.setFromObject(o.root);
+          let meshes = 0; let tris = 0;
+          o.root.traverse((m) => { if (m.isMesh) { meshes += 1; const g = m.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+          return {
+            id: e.id, species: o.species, state: e.state,
+            world: _v14a.toArray().map((v) => +v.toFixed(3)), local: o.root.position.toArray().map((v) => +v.toFixed(3)),
+            visible: visibleInTree(o.root),
+            screen: { x: +((_v14b.x * 0.5 + 0.5) * innerWidth).toFixed(1), y: +((0.5 - _v14b.y * 0.5) * innerHeight).toFixed(1), ndc: [+_v14b.x.toFixed(3), +_v14b.y.toFixed(3), +_v14b.z.toFixed(3)] },
+            inFrustum: frustum.intersectsBox(_v14box), onScreen: Math.abs(_v14b.x) < 1 && Math.abs(_v14b.y) < 1 && _v14b.z < 1,
+            dist: +_v14a.distanceTo(cam.position).toFixed(2),
+            heightAboveFloor: +(_v14a.y - (v14FloorY(_v14a.x - ROV.group.position.x, _v14a.z - ROV.group.position.z) + ROV.group.position.y)).toFixed(2),
+            phase: +(+o.phase).toFixed(4), joints: e.joints(), rot: o.root.rotation.toArray().slice(0, 3).map((v) => +(+v).toFixed(4)),
+            meshes, tris: Math.round(tris),
+          };
+        }),
+      };
+    }
+    window.__rovCreatures = () => v14CreatureStats();
+    if (window.__sky) {
+      window.__sky.v14Creatures = {
+        status: () => v14CreatureStats(),
+        previewEncounter: (which = 'all') => {
+          if (!V14.built) return null;
+          const w = which === 'all' ? 'all' : String(which);
+          if (w !== 'all' && !V14.list.some((e) => e.id === w)) return { error: 'unknown species', ids: V14.list.map((e) => e.id) };
+          V14.preview = w; V14.active = null; V14.enc = null;
+          V14.list.forEach((e) => {
+            const show = w === 'all' || w === e.id;
+            e.o.root.visible = show; e.state = show ? 'preview' : 'absent';
+            if (show) { e.o.c.x = e.baseC[0] * v14PortraitK(); e.o.c.z = e.baseC[1] - e.baseC[2] * (1 - v14PortraitK()); e.o.root.position.copy(e.o.c); }
+          });
+          return v14CreatureStats();
+        },
+        resetNormal: () => { if (!V14.built) return null; v14ResetNormal(); return v14CreatureStats(); },
+        /* test only: start a normal-mode rare encounter immediately (same code path as the scheduler) */
+        debugForceEncounter: (id) => {
+          if (!V14.built) return null;
+          const e = V14.list.find((x) => x.id === id); if (!e) return null;
+          v14ResetNormal(); v14StartEncounter(e); v14EncounterPlace(e, 0);
+          return v14CreatureStats();
+        },
+      };
+    }
+
+
+    /* ════════════════════════════════════════════════════════════════════
+     * v15 · ISS orbital path around Earth (Space mode only) + annotation card
+     * ════════════════════════════════════════════════════════════════════ */
+    const V15_INC = THREE.MathUtils.degToRad(51.64);
+    const V15_PERIOD_S = 92.68 * 60;
+    const V15_LEO_RATIO = (ISS_RE_KM + 408) / ISS_RE_KM;
+    const V15_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0);
+    const V15_RAAN0 = THREE.MathUtils.degToRad(35);
+    const V15 = {
+      built: false, group: null, ring: null, ringGlow: null, ringHit: null, back: null,
+      marker: null, model: null, beacon: null, beaconRing: null, hitSphere: null,
+      card: null, cardOpen: false, hover: null, down: null,
+      active: false, source: 'none', radius: 0, u: 0, incDeg: 51.64, raanDeg: 0,
+      P: new THREE.Vector3(1, 0, 0), Q: new THREE.Vector3(0, 1, 0), N: new THREE.Vector3(0, 0, 1),
+      issWorld: new THREE.Vector3(), velWorld: new THREE.Vector3(), center: new THREE.Vector3(), lastSkyMs: 0,
+      realIssRendered: false,
+    };
+    const _v15a = new THREE.Vector3(); const _v15b = new THREE.Vector3(); const _v15c = new THREE.Vector3();
+    const _v15P = new THREE.Vector3();
+    const _v15ray = new THREE.Raycaster(); const _v15ptr = new THREE.Vector2();
+    const _v15m = new THREE.Matrix4();
+
+    function v15InSpace() {
+      return realmMode === 'space' && !realmTravel.active && earthGroup.visible && !!earthMesh && phase === 'ready';
+    }
+    function v15Build() {
+      if (V15.built) return;
+      V15.built = true;
+      const g = new THREE.Group(); g.name = 'v15-iss-orbit'; g.visible = false;
+      V15.group = g; worldScene.add(g);
+      const SEG = 384;
+      const ringGeo = new THREE.TorusGeometry(1, 0.0013, 6, SEG);
+      V15.ring = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xc8f3ff, transparent: true, opacity: 0.62, depthWrite: false, fog: false }));
+      V15.ring.renderOrder = -44; g.add(V15.ring);
+      V15.ringGlow = new THREE.Mesh(new THREE.TorusGeometry(1, 0.0055, 6, SEG), new THREE.MeshBasicMaterial({ color: 0x5fd2ff, transparent: true,
+        opacity: 0.10, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      V15.ringGlow.renderOrder = -45; g.add(V15.ringGlow);
+      /* far half behind the globe: drawn faintly only where the Earth is in front → the ring visibly encircles Earth */
+      V15.back = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.2, depthWrite: false,
+        depthFunc: THREE.GreaterDepth, fog: false }));
+      V15.back.renderOrder = -43; g.add(V15.back);
+      V15.ringHit = new THREE.Mesh(new THREE.TorusGeometry(1, 0.045, 6, 192), new THREE.MeshBasicMaterial({ visible: false }));
+      g.add(V15.ringHit);
+      /* marker group lives in world space (NOT inside the scaled ring group) */
+      const mk = new THREE.Group(); mk.name = 'v15-iss-marker'; mk.visible = false; worldScene.add(mk); V15.marker = mk;
+      V15.model = buildIssModel();
+      V15.model.traverse((o) => { if (o.isMesh) o.renderOrder = 2; });
+      mk.add(V15.model);
+      const haloTex = v14GlowTexture('rgba(225,250,255,0.95)', 'rgba(110,215,255,0.40)');
+      V15.beacon = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, transparent: true, opacity: 0.62,
+        blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false }));
+      V15.beacon.renderOrder = 1; mk.add(V15.beacon);
+      V15.beaconRing = new THREE.Mesh(new THREE.RingGeometry(0.80, 0.88, 56), new THREE.MeshBasicMaterial({ color: 0xa8ecff, transparent: true,
+        opacity: 0.6, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      V15.beaconRing.renderOrder = 1; mk.add(V15.beaconRing);
+      V15.card = document.getElementById('v15-iss-card');
+      v15BindCard();
+    }
+
+    /** Real osculating circle from the existing SGP4 state (ECI), or the analytic fallback orbit. */
+    function v15OrbitState(date) {
+      const st = ISS.state;
+      if (st && st.eci && st.eci2) {
+        const r0 = _v15a.copy(st.eci); const r1 = _v15b.copy(st.eci2);
+        const rad = r0.length();
+        const n = _v15c.crossVectors(r0, r1);
+        if (rad > 1 && n.lengthSq() > 1e-9) {
+          n.normalize();
+          const P = r0.clone().normalize();
+          const Q = new THREE.Vector3().crossVectors(n, P).normalize();
+          V15.P.copy(P).applyMatrix4(celestial.Mhor).normalize();
+          V15.Q.copy(Q).applyMatrix4(celestial.Mhor).normalize();
+          V15.N.copy(n).applyMatrix4(celestial.Mhor).normalize();
+          V15.radius = rad * EARTH_R / ISS_RE_KM;
+          V15.u = 0;
+          V15.incDeg = THREE.MathUtils.radToDeg(Math.acos(THREE.MathUtils.clamp(n.z, -1, 1)));
+          V15.raanDeg = (THREE.MathUtils.radToDeg(Math.atan2(n.x, -n.y)) + 360) % 360;
+          V15.source = 'sgp4';
+          return;
+        }
+      }
+      const Om = V15_RAAN0; const inc = V15_INC;
+      const P = new THREE.Vector3(Math.cos(Om), Math.sin(Om), 0);
+      const Q = new THREE.Vector3(-Math.sin(Om) * Math.cos(inc), Math.cos(Om) * Math.cos(inc), Math.sin(inc));
+      const n = new THREE.Vector3().crossVectors(P, Q).normalize();
+      V15.P.copy(P).applyMatrix4(celestial.Mhor).normalize();
+      V15.Q.copy(Q).applyMatrix4(celestial.Mhor).normalize();
+      V15.N.copy(n).applyMatrix4(celestial.Mhor).normalize();
+      V15.radius = EARTH_R * V15_LEO_RATIO;
+      V15.u = (((date.getTime() - V15_EPOCH_MS) / 1000 / V15_PERIOD_S) % 1) * Math.PI * 2;
+      V15.incDeg = 51.64; V15.raanDeg = THREE.MathUtils.radToDeg(Om);
+      V15.source = 'analytic';
+    }
+    function v15PointAt(u, out) {
+      return out.copy(V15.center).addScaledVector(V15.P, Math.cos(u) * V15.radius).addScaledVector(V15.Q, Math.sin(u) * V15.radius);
+    }
+    function v15OccludedByEarth(p, pad = 0.05) {
+      earthCenter(_v15c);
+      const dir = _v15a.subVectors(p, camera.position); const L = dir.length(); dir.divideScalar(L);
+      const oc = _v15b.copy(camera.position).sub(_v15c);
+      const b = oc.dot(dir); const cc = oc.lengthSq() - EARTH_R * EARTH_R; const disc = b * b - cc;
+      if (disc > 0) { const tHit = -b - Math.sqrt(disc); if (tHit > 0 && tHit < L - pad) return true; }
+      return false;
+    }
+
+    function v15Update() {
+      v15Build();
+      const on = v15InSpace();
+      V15.active = on;
+      V15.group.visible = on;
+      if (!on) {
+        V15.marker.visible = false;
+        if (V15.cardOpen) v15CloseCard();
+        V15.hover = null;
+        return;
+      }
+      const date = skyNow();
+      V15.lastSkyMs = date.getTime();
+      earthCenter(V15.center);
+      v15OrbitState(date);
+      /* the short v4 SGP4 trail would double the path — the full v15 ring replaces it in Space */
+      if (ISS.arc) ISS.arc.visible = false;
+      const g = V15.group;
+      g.position.copy(V15.center);
+      _v15m.makeBasis(V15.P, V15.Q, V15.N);
+      g.quaternion.setFromRotationMatrix(_v15m);
+      g.scale.setScalar(V15.radius);
+      const fade = earthMesh.material.uniforms.uFade ? earthMesh.material.uniforms.uFade.value : 1;
+      V15.ring.material.opacity = Math.min(1, (V15.hover === 'orbit' ? 0.9 : 0.62) * fade);
+      V15.ringGlow.material.opacity = (V15.hover ? 0.26 : 0.15) * fade;
+      V15.back.material.opacity = 0.2 * fade;
+
+      const real = V15.source === 'sgp4' && ISS.space;
+      V15.realIssRendered = !!real;
+      if (real) {
+        issEciToWorld(ISS.state.eci, V15.center, V15.issWorld);
+        V15.model.visible = false;           /* the existing real-time ISS model is the marker */
+      } else {
+        v15PointAt(V15.u, V15.issWorld);
+        V15.model.visible = true;
+        const up = _v15a.subVectors(V15.issWorld, V15.center).normalize();
+        const vel = _v15b.copy(V15.P).multiplyScalar(-Math.sin(V15.u)).addScaledVector(V15.Q, Math.cos(V15.u)).normalize();
+        const side = _v15c.crossVectors(up, vel).normalize();
+        vel.crossVectors(side, up).normalize();
+        V15.model.quaternion.setFromRotationMatrix(_v15m.makeBasis(side, up, vel));
+      }
+      const occluded = v15OccludedByEarth(V15.issWorld);
+      V15.marker.visible = !occluded;
+      V15.marker.position.copy(V15.issWorld);
+      const dist = V15.issWorld.distanceTo(camera.position);
+      const mobile = matchMedia('(max-width: 640px)').matches;
+      const s = issPixelScale(dist, real ? (mobile ? 30 : 34) : (mobile ? 30 : 36));
+      V15.model.scale.setScalar(issPixelScale(dist, mobile ? 30 : 36));
+      V15.beacon.scale.setScalar(s * (V15.hover === 'marker' ? 3.1 : 2.5));
+      V15.beacon.material.opacity = (V15.hover === 'marker' ? 0.9 : 0.62) * fade;
+      const pulse = reduced ? 1 : 1 + 0.07 * Math.sin(performance.now() / 520);
+      V15.beaconRing.scale.setScalar(s * 1.2 * pulse);
+      V15.beaconRing.quaternion.copy(camera.quaternion);
+      V15.beaconRing.material.opacity = (V15.hover === 'marker' ? 0.85 : 0.58) * fade;
+      if (V15.hover && !look.dragging) view.style.cursor = 'pointer';   /* keep pointer cursor after the shared hover handler */
+      if (V15.cardOpen && performance.now() - (V15.factsAt || 0) > 1000) { V15.factsAt = performance.now(); v15FillFacts(); }
+    }
+
+    /* ── picking ── */
+    function v15Screen(p) {
+      const v = _v15a.copy(p).project(camera);
+      const r = view.getBoundingClientRect();
+      return { x: r.left + (v.x + 1) * 0.5 * r.width, y: r.top + (1 - v.y) * 0.5 * r.height, z: v.z };
+    }
+    /** returns 'marker' | 'orbit' | null */
+    function v15Pick(clientX, clientY) {
+      if (!V15.active || !V15.built) return null;
+      const touch = matchMedia('(pointer: coarse)').matches || matchMedia('(max-width: 640px)').matches;
+      const ms = v15Screen(V15.issWorld);
+      if (ms.z < 1 && Math.hypot(ms.x - clientX, ms.y - clientY) <= (touch ? 30 : 24) && !v15OccludedByEarth(V15.issWorld)) return 'marker';
+      const r = view.getBoundingClientRect();
+      _v15ptr.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+      _v15ray.setFromCamera(_v15ptr, camera);
+      V15.group.updateMatrixWorld(true);
+      const hits = _v15ray.intersectObject(V15.ringHit, false);
+      for (const h of hits) { if (!v15OccludedByEarth(h.point)) return 'orbit'; }
+      const tol = touch ? 18 : 10;
+      const N = 360; let best = Infinity; let bx = 0; let by = 0; const bp = new THREE.Vector3();
+      for (let i = 0; i < N; i += 1) {
+        v15PointAt((i / N) * Math.PI * 2, _v15P);
+        const sc = v15Screen(_v15P);
+        if (sc.z > 1) continue;
+        const d = Math.hypot(sc.x - clientX, sc.y - clientY);
+        if (d < best) { best = d; bp.copy(_v15P); bx = sc.x; by = sc.y; }
+      }
+      if (best <= tol && !v15OccludedByEarth(bp)) return 'orbit';
+      return null;
+    }
+
+    /* ── card ── */
+    function v15FillFacts() {
+      const dl = V15.card.querySelector('.v15-facts'); dl.textContent = '';
+      const rows = [];
+      const st = ISS.state;
+      if (V15.source === 'sgp4' && st) {
+        const ns = (v, p, n) => Math.abs(v).toFixed(2) + '° ' + (v >= 0 ? p : n);
+        rows.push(['Current position', ns(st.lat, 'N', 'S') + ' · ' + ns(st.lon, 'E', 'W')]);
+        rows.push(['Altitude', st.altKm.toFixed(0) + ' km']);
+        rows.push(['Speed', st.velKmS.toFixed(2) + ' km/s · ' + st.heading]);
+      }
+      rows.push(['Orbit', 'inclination ' + V15.incDeg.toFixed(1) + '° · period ≈ 92.7 min']);
+      rows.forEach(([k, v]) => { const dt = document.createElement('dt'); dt.textContent = k; const dd = document.createElement('dd'); dd.textContent = v; dl.append(dt, dd); });
+    }
+    function v15OpenCard(clientX, clientY, from) {
+      if (!V15.card) return;
+      hideSkyPopup(); hideSkyTip();
+      v15FillFacts(); V15.factsAt = performance.now();
+      V15.card.hidden = false;
+      V15.cardOpen = true;
+      V15.card.dataset.from = from || '';
+      requestAnimationFrame(() => V15.card.classList.add('is-on'));
+      if (!matchMedia('(max-width: 640px)').matches) {
+        const pad = 14;
+        const pw = V15.card.offsetWidth || 320; const ph = V15.card.offsetHeight || 320;
+        let x = clientX + 18; let y = clientY - ph / 2;
+        if (x + pw > innerWidth - pad) x = clientX - pw - 18;
+        y = Math.min(Math.max(pad + 48, y), innerHeight - ph - pad);
+        V15.card.style.left = Math.max(pad, x) + 'px';
+        V15.card.style.top = Math.max(pad, y) + 'px';
+      } else { V15.card.style.left = ''; V15.card.style.top = ''; }
+    }
+    function v15CloseCard() {
+      if (!V15.card || !V15.cardOpen) return;
+      V15.cardOpen = false;
+      V15.card.classList.remove('is-on');
+      V15.card.hidden = true;
+    }
+    function v15BindCard() {
+      const card = V15.card; if (!card) return;
+      card.querySelector('.v15-close').addEventListener('click', (e) => { e.stopPropagation(); v15CloseCard(); });
+      ['pointerdown', 'pointerup', 'click', 'wheel'].forEach((t) => card.addEventListener(t, (e) => e.stopPropagation()));
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && V15.cardOpen) { e.stopImmediatePropagation(); e.preventDefault(); v15CloseCard(); }
+      }, true);
+      /* capture phase: an ISS hit wins over the existing "click Earth = return home" handler */
+      view.addEventListener('pointerdown', (e) => { V15.down = { x: e.clientX, y: e.clientY }; }, true);
+      view.addEventListener('pointerup', (e) => {
+        const d = V15.down; V15.down = null;
+        if (!d) return;
+        const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y);
+        if (!V15.active) { if (V15.cardOpen && moved < 8) v15CloseCard(); return; }
+        if (moved >= 8) return;   /* drag = camera look, never a click */
+        const hit = v15Pick(e.clientX, e.clientY);
+        if (hit) {
+          e.stopImmediatePropagation(); e.preventDefault();
+          v15OpenCard(e.clientX, e.clientY, hit);
+          return;
+        }
+        if (V15.cardOpen) v15CloseCard();
+      }, true);
+      document.addEventListener('pointerup', (e) => {
+        if (!V15.cardOpen) return;
+        const t = e.target instanceof Element ? e.target : null;
+        if (t && (card.contains(t) || view.contains(t))) return;
+        v15CloseCard();
+      });
+      view.addEventListener('pointermove', (e) => {
+        if (e.pointerType !== 'mouse' || !V15.active || look.dragging) return;
+        const x = e.clientX; const y = e.clientY;
+        setTimeout(() => {
+          if (!V15.active) return;
+          const h = v15Pick(x, y);
+          V15.hover = h;
+          if (h) { view.style.cursor = 'pointer'; hideSkyTip(); }
+        }, 45);
+      }, { passive: true });
+    }
+
+    if (window.__sky) {
+      window.__sky.v15Iss = {
+        getState: () => {
+          v15Build();
+          const ms = V15.active ? v15Screen(V15.issWorld) : null;
+          return {
+            built: V15.built, active: V15.active, visible: !!(V15.group && V15.group.visible), markerVisible: !!(V15.marker && V15.marker.visible),
+            realm: realmMode, source: V15.source, radius: +V15.radius.toFixed(3), radiusRatio: +(V15.radius / EARTH_R).toFixed(4),
+            inclinationDeg: +V15.incDeg.toFixed(2), raanDeg: +V15.raanDeg.toFixed(2), periodMin: V15_PERIOD_S / 60,
+            skyTime: new Date(V15.lastSkyMs).toISOString(), cardOpen: V15.cardOpen, hover: V15.hover,
+            center: V15.center.toArray(), issWorld: V15.issWorld.toArray(), normalWorld: V15.N.toArray(),
+            markerScreen: ms ? { x: +ms.x.toFixed(1), y: +ms.y.toFixed(1) } : null,
+            markerOccluded: V15.active ? v15OccludedByEarth(V15.issWorld) : null,
+            existingArcVisible: !!(ISS.arc && ISS.arc.visible), existingIssVisible: !!(ISS.space && ISS.space.visible),
+            gmstDeg: +EPH.gmstDeg(skyNow()).toFixed(4),
+          };
+        },
+        orbitPoints: (n = 180) => {
+          if (!V15.active) return [];
+          const out = [];
+          for (let i = 0; i < n; i += 1) {
+            const u = (i / n) * Math.PI * 2;
+            v15PointAt(u, _v15P);
+            const s = v15Screen(_v15P);
+            const nd = _v15P.clone().project(camera);
+            out.push({ u: +u.toFixed(4), x: +s.x.toFixed(1), y: +s.y.toFixed(1), inView: Math.abs(nd.x) < 1 && Math.abs(nd.y) < 1 && nd.z < 1,
+              occluded: v15OccludedByEarth(_v15P), world: _v15P.toArray().map((v) => +v.toFixed(3)) });
+          }
+          return out;
+        },
+        card: () => {
+          const c = document.getElementById('v15-iss-card'); if (!c) return null;
+          const a = c.querySelector('.v15-nasa'); const r = c.getBoundingClientRect();
+          return { open: V15.cardOpen && !c.hidden, title: c.querySelector('.v15-title').textContent, text: c.textContent.replace(/\s+/g, ' ').trim(),
+            href: a.getAttribute('href'), target: a.getAttribute('target'), rel: a.getAttribute('rel'), label: a.textContent.replace('↗', '').trim(),
+            rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }, from: c.dataset.from };
+        },
+      };
+    }
+
+    Object.assign(window.__sky, {
+      v18HorizonInfo: () => {
+        const od = groundGroup.children.find((c) => c.userData && c.userData.v18OceanDome);
+        const w = oceanAnim && oceanAnim.water;
+        const sun = celestial.bodies && celestial.bodies.sun;
+        const hCam = Math.max(camera.position.y - rovWaterSurfaceY(), 0.05);
+        const seaR = SKY_R * 0.98;
+        return {
+          oceanDomeY: od ? od.position.y : null,
+          oceanDomeR: od && od.geometry.parameters ? od.geometry.parameters.radius : null,
+          oceanDomeDepthWrite: od ? od.material.depthWrite : null,
+          oceanDomeRenderOrder: od ? od.renderOrder : null,
+          waterY: w ? w.position.y : null,
+          waterR: seaR,
+          waterRenderOrder: w ? w.renderOrder : null,
+          horizonDipDeg: +(Math.atan2(hCam, seaR) * 180 / Math.PI).toFixed(3),
+          skyDomeThetaLen: skyDomeMesh && skyDomeMesh.geometry.parameters ? +skyDomeMesh.geometry.parameters.thetaLength.toFixed(4) : null,
+          skyDomeHorizonDip: skyDomeMesh && skyDomeMesh.material.uniforms.uHorizonDip ? +skyDomeMesh.material.uniforms.uHorizonDip.value.toFixed(5) : null,
+          sunAlt: sun && sun.data ? +sun.data.alt.toFixed(3) : null,
+          sunAz: sun && sun.data ? +sun.data.az.toFixed(3) : null,
+          sunVisible: sun ? sun.spr.visible : null,
+          sunOpacity: sun ? +sun.spr.material.opacity.toFixed(3) : null,
+          sunDist: sun ? +sun.spr.position.length().toFixed(2) : null,
+          sunRenderOrder: sun ? sun.spr.renderOrder : null,
+          sunDepthTest: sun ? sun.spr.material.depthTest : null,
+          sunDepthWrite: sun ? sun.spr.material.depthWrite : null,
+        };
+      },
+    });
     boot();
   </script>
 </body>
