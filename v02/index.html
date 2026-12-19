@@ -3,6 +3,26 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <script>
+    /* GitHub Pages caches HTML for 10 minutes. Compass logic is inline in this file,
+       so a stale document would keep old heading code. Check a tiny build id and,
+       only when it differs, reload once onto a versioned URL. Assets stay cacheable. */
+    (function () {
+      var BUILD = '20261219-compass1';
+      window.V02_BUILD = BUILD;
+      try {
+        fetch('/v02/assets/build-id.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
+          var id = String(text || '').trim();
+          if (!id || id === BUILD) return;
+          var key = 'v02-build-reload';
+          try { if (sessionStorage.getItem(key) === id) return; sessionStorage.setItem(key, id); } catch (e0) {}
+          var url = new URL(location.href);
+          url.searchParams.set('v', id);
+          location.replace(url.toString());
+        }).catch(function () {});
+      } catch (e1) {}
+    })();
+  </script>
   <meta name="description" content="Jun Nagaoka — portfolio. Project plates gather around you under the live Honolulu sky.">
   <link rel="icon" type="image/svg+xml" href="/v02/favicon.svg">
   <title>Jun Nagaoka</title>
@@ -872,6 +892,58 @@
     }
     body:has(#season-intro) #v20-compass,
     body.rov-dive #v20-compass { display: none; }
+
+    /* v21 · SPACE city selection */
+    #v21-city {
+      position: fixed;
+      z-index: 41;
+      top: calc(.7rem + env(safe-area-inset-top, 0px));
+      right: calc(.7rem + env(safe-area-inset-right, 0px));
+      display: none;
+      pointer-events: auto;
+    }
+    #v21-city.is-on { display: block; }
+    #v21-city select {
+      appearance: none;
+      -webkit-appearance: none;
+      min-width: 8.4rem;
+      max-width: min(12.8rem, calc(100vw - 5.6rem));
+      height: 42px;
+      padding: 0 1.85rem 0 .8rem;
+      border-radius: 999px;
+      border: 1px solid rgba(190,236,244,.55);
+      background-color: rgba(14,22,38,.72);
+      background-image: linear-gradient(45deg, transparent 50%, #e8e6e0 50%), linear-gradient(135deg, #e8e6e0 50%, transparent 50%);
+      background-position: calc(100% - 14px) 18px, calc(100% - 9px) 18px;
+      background-size: 5px 5px, 5px 5px;
+      background-repeat: no-repeat;
+      color: #e8e6e0;
+      font: 500 .74rem/1 'IBM Plex Sans', sans-serif;
+      letter-spacing: .04em;
+      box-shadow: 0 6px 18px rgba(0,0,0,.35);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #v21-city select:focus-visible { outline: 1px solid rgba(125,222,184,.7); outline-offset: 2px; }
+    #v21-city select option,
+    #v21-city select optgroup { color: #121722; background: #f4f2ec; }
+    #v20-compass.is-available + #v21-city {
+      right: calc(.7rem + 42px + .45rem + env(safe-area-inset-right, 0px));
+    }
+    body:has(#season-intro) #v21-city,
+    body.rov-dive #v21-city,
+    body.realm-ocean #v21-city { display: none; }
+    @media (max-width: 640px) {
+      #v21-city select {
+        min-width: 7.4rem;
+        max-width: min(10.6rem, calc(100vw - 5.4rem));
+        font-size: 16px;
+        height: 40px;
+      }
+    }
   </style>
 </head>
 <body class="is-home is-v02">
@@ -889,6 +961,9 @@
       <path d="M12 12 15.4 8.2 12.8 13.6 8.6 15.8Z" fill="currentColor" stroke="none"/>
     </svg>
   </button>
+  <div id="v21-city" hidden>
+    <select id="v21-city-select" aria-label="Fly to a city"></select>
+  </div>
 
   <div class="hud">
     <div class="v7-sky">
@@ -1314,9 +1389,28 @@
       return SPHERE_CENTER.clone().add(o);
     }
 
+    const cityNav = {
+      hold: false,
+      follow: false,
+      flying: false,
+      id: '',
+      t: 0,
+      dur: 1,
+      fromDir: new THREE.Vector3(0, 1, 0),
+      fromYaw: 0,
+      fromPitch: 0,
+      pos: new THREE.Vector3(),
+    };
+    function cityNavActive() {
+      return cityNav.hold && realmMode === 'space' && !realmTravel.active;
+    }
     function applyLookCamera() {
-      camera.position.copy(cameraHome);
+      if (cityNavActive()) camera.position.copy(cityNav.pos);
+      else camera.position.copy(cameraHome);
       const safePitch = Math.abs(look.pitch) < 1e-4 ? -1e-4 : look.pitch;
+      /* City fly-to stores yaw/pitch in the observer's local horizon. Default SPACE,
+         hub, and ocean keep the original world Euler so Honolulu stays unchanged. */
+      if (cityNavActive() && cityApplyLocalLook(safePitch)) return;
       const euler = new THREE.Euler(safePitch, look.yaw, 0, 'YXZ');
       camera.quaternion.setFromEuler(euler);
     }
@@ -1331,7 +1425,7 @@
      * gesture and the single trailing click is swallowed (no modal / navigation after a drag).
      */
     const LOOK_DRAG_PX = 6;
-    const LOOK_NO_DRAG = '.pm, #sky-popup, .site-header, .hud, .hud-bottom, .realm-portal, #v20-compass, video[controls], input, select, textarea';
+    const LOOK_NO_DRAG = '.pm, #sky-popup, .site-header, .hud, .hud-bottom, .realm-portal, #v20-compass, #v21-city, video[controls], input, select, textarea';
     let lookPress = null;
     let compassFollowOn = false;
     let lookSwallowClick = 0;
@@ -1353,6 +1447,11 @@
         if (!lookActive || realmTravel.active) { lookPress = null; return; }
         lp.moved = true;
         look.dragging = true;
+        if (cityNav.flying) {
+          cityNav.flying = false;
+          cityNav.follow = false;
+          cityNav.pos.copy(camera.position);
+        }
         document.body.classList.add('look-dragging');
         const sel = window.getSelection && window.getSelection();
         if (sel && sel.removeAllRanges) sel.removeAllRanges();
@@ -2035,6 +2134,7 @@
       skyGroup.visible = mode !== 'ocean';
       weatherGroup.visible = !hideClouds && mode !== 'ocean';
       setSpaceSkyMode(inSpace);
+      cityNavSyncMenu();
       if (mode === 'space') {
         statusEl.textContent = 'Orbit · tap Earth to return';
       } else if (mode === 'ocean') {
@@ -2055,7 +2155,8 @@
     }
     function travelToRealm(nextMode) {
       if (realmTravel.active || nextMode === realmMode) return;
-      const from = cameraHome.clone();
+      const from = (cityNav.hold && realmMode === 'space' ? camera.position.clone() : cameraHome.clone());
+      cityNavReset(false);
       const to = realmWorldPos(nextMode);
       const fromCfg = realmLook(realmMode);
       const toCfg = realmLook(nextMode);
@@ -3321,6 +3422,8 @@
       P: null,
       P4: new THREE.Matrix4(),
       Mhor: new THREE.Matrix4(),
+      Mobs: new THREE.Matrix4(),
+      Msky: new THREE.Matrix4(),
       precAt: -1e9,
       space: false,
       highlight: null,
@@ -3382,10 +3485,10 @@
       return (h >= 0 && h < 4) ? 'Late night' : 'Night';
     }
 
-    /** Equatorial-of-date unit vector → Honolulu horizontal frame (N −Z, E +X, up +Y). */
-    function eqToHorMatrix(date, out) {
+    /** Equatorial-of-date unit vector → observer horizontal frame (N −Z, E +X, up +Y). */
+    function eqToHorMatrix(date, out, lat = HAWAII.lat, lon = HAWAII.lon) {
       const f = (raH, decD) => {
-        const aa = EPH.altAz(raH, decD, HAWAII.lat, HAWAII.lon, date);
+        const aa = EPH.altAz(raH, decD, lat, lon, date);
         return altAzToDir(aa.alt, aa.az);
       };
       const ex = f(0, 0);
@@ -3992,11 +4095,13 @@
       const hy = realmWorldPos('hub').y; const sy = realmWorldPos('space').y;
       return THREE.MathUtils.clamp((y - hy) / Math.max(1e-3, sy - hy), 0, 1);
     }
-    /** Earth sits directly beneath the camera; altitude shrinks as the camera descends (approach). */
+    /** Earth sits directly beneath the camera; altitude shrinks as the camera descends (approach).
+     *  City fly-to keeps the globe at the orbital station so the camera can move above another city. */
     function earthCenter(out = new THREE.Vector3(), origin = camera.position) {
       const sp = realmWorldPos('space');
-      const alt = EARTH_ALT * Math.pow(orbitHeightFrac(origin.y), 1.35);
-      return out.set(sp.x, origin.y - EARTH_R - alt, sp.z);
+      const y = cityNavActive() ? sp.y : origin.y;
+      const alt = EARTH_ALT * Math.pow(orbitHeightFrac(y), 1.35);
+      return out.set(sp.x, y - EARTH_R - alt, sp.z);
     }
     function updateEarth(date) {
       if (!earthMesh) return;
@@ -4016,6 +4121,279 @@
         earthAtmo.material.uniforms.uSunDir.value.copy(s);
       }
     }
+
+    /* v21 · SPACE city fly-to. Uses the same Earth matrix as updateEarth() and the existing yaw/pitch look camera. */
+    const CITY_REGIONS = [
+      { region: 'North America', cities: [
+        { id: 'new-york', name: 'New York', lat: 40.7128, lon: -74.0060 },
+        { id: 'los-angeles', name: 'Los Angeles', lat: 34.0522, lon: -118.2437 },
+        { id: 'san-francisco', name: 'San Francisco', lat: 37.7749, lon: -122.4194 },
+        { id: 'honolulu', name: 'Honolulu', lat: 21.3069, lon: -157.8583 },
+        { id: 'chicago', name: 'Chicago', lat: 41.8781, lon: -87.6298 },
+        { id: 'toronto', name: 'Toronto', lat: 43.6532, lon: -79.3832 },
+        { id: 'vancouver', name: 'Vancouver', lat: 49.2827, lon: -123.1207 },
+        { id: 'mexico-city', name: 'Mexico City', lat: 19.4326, lon: -99.1332 },
+      ] },
+      { region: 'South America', cities: [
+        { id: 'sao-paulo', name: 'São Paulo', lat: -23.5505, lon: -46.6333 },
+        { id: 'rio-de-janeiro', name: 'Rio de Janeiro', lat: -22.9068, lon: -43.1729 },
+        { id: 'buenos-aires', name: 'Buenos Aires', lat: -34.6037, lon: -58.3816 },
+        { id: 'santiago', name: 'Santiago', lat: -33.4489, lon: -70.6693 },
+      ] },
+      { region: 'Europe', cities: [
+        { id: 'london', name: 'London', lat: 51.5074, lon: -0.1278 },
+        { id: 'paris', name: 'Paris', lat: 48.8566, lon: 2.3522 },
+        { id: 'rome', name: 'Rome', lat: 41.9028, lon: 12.4964 },
+        { id: 'berlin', name: 'Berlin', lat: 52.5200, lon: 13.4050 },
+        { id: 'madrid', name: 'Madrid', lat: 40.4168, lon: -3.7038 },
+        { id: 'amsterdam', name: 'Amsterdam', lat: 52.3676, lon: 4.9041 },
+        { id: 'moscow', name: 'Moscow', lat: 55.7558, lon: 37.6173 },
+      ] },
+      { region: 'Asia', cities: [
+        { id: 'tokyo', name: 'Tokyo', lat: 35.6762, lon: 139.6503 },
+        { id: 'osaka', name: 'Osaka', lat: 34.6937, lon: 135.5023 },
+        { id: 'seoul', name: 'Seoul', lat: 37.5665, lon: 126.9780 },
+        { id: 'beijing', name: 'Beijing', lat: 39.9042, lon: 116.4074 },
+        { id: 'shanghai', name: 'Shanghai', lat: 31.2304, lon: 121.4737 },
+        { id: 'hong-kong', name: 'Hong Kong', lat: 22.3193, lon: 114.1694 },
+        { id: 'singapore', name: 'Singapore', lat: 1.3521, lon: 103.8198 },
+        { id: 'bangkok', name: 'Bangkok', lat: 13.7563, lon: 100.5018 },
+        { id: 'dubai', name: 'Dubai', lat: 25.2048, lon: 55.2708 },
+        { id: 'mumbai', name: 'Mumbai', lat: 19.0760, lon: 72.8777 },
+      ] },
+      { region: 'Oceania', cities: [
+        { id: 'sydney', name: 'Sydney', lat: -33.8688, lon: 151.2093 },
+        { id: 'melbourne', name: 'Melbourne', lat: -37.8136, lon: 144.9631 },
+        { id: 'auckland', name: 'Auckland', lat: -36.8509, lon: 174.7645 },
+      ] },
+    ];
+    const CITY_BY_ID = {};
+    CITY_REGIONS.forEach((group) => group.cities.forEach((city) => { CITY_BY_ID[city.id] = city; }));
+    const cityMenu = document.getElementById('v21-city');
+    const citySelect = document.getElementById('v21-city-select');
+    const _cityC = new THREE.Vector3();
+    const _cityP = new THREE.Vector3();
+    const _cityUp = new THREE.Vector3();
+    const _cityPole = new THREE.Vector3();
+    const _cityNorth = new THREE.Vector3();
+    const _cityDir = new THREE.Vector3();
+    const _cityLook = new THREE.Vector3();
+    const _cityFrom = new THREE.Vector3();
+    const _cityQ = new THREE.Quaternion();
+    const _cityQi = new THREE.Quaternion();
+    const _cityLocalUp = new THREE.Vector3();
+    const _cityLocalNorth = new THREE.Vector3();
+    const _cityLocalEast = new THREE.Vector3();
+    const _cityLocalSouth = new THREE.Vector3();
+    const _cityLocalMat = new THREE.Matrix4();
+    const _cityLocalQ = new THREE.Quaternion();
+    const _cityBasisQ = new THREE.Quaternion();
+    const _cityLocalEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+
+    function cityNavFillMenu() {
+      if (!citySelect || citySelect.options.length) return;
+      const blank = document.createElement('option');
+      blank.value = '';
+      blank.textContent = 'Cities';
+      citySelect.appendChild(blank);
+      CITY_REGIONS.forEach((group) => {
+        const og = document.createElement('optgroup');
+        og.label = group.region;
+        group.cities.forEach((city) => {
+          const opt = document.createElement('option');
+          opt.value = city.id;
+          opt.textContent = city.name;
+          og.appendChild(opt);
+        });
+        citySelect.appendChild(og);
+      });
+    }
+    function cityNavMenuVisible() {
+      return realmMode === 'space' && !realmTravel.active && !document.body.classList.contains('rov-dive');
+    }
+    function cityNavSyncMenu() {
+      if (!cityMenu) return;
+      const on = cityNavMenuVisible();
+      cityMenu.classList.toggle('is-on', on);
+      cityMenu.hidden = !on;
+      if (!on && citySelect && citySelect.value && !cityNav.hold) citySelect.value = '';
+    }
+    function cityNavReset(clearSelect) {
+      if (cityNav.hold && earthMesh) cityLookToWorld();
+      cityNav.hold = false;
+      cityNav.follow = false;
+      cityNav.flying = false;
+      cityNav.id = '';
+      cityNav.t = 0;
+      if (clearSelect !== false && citySelect) citySelect.value = '';
+      cityNavSyncMenu();
+    }
+    function citySurfaceWorld(latDeg, lonDeg, out) {
+      const lat = latDeg * THREE.MathUtils.DEG2RAD;
+      const lon = lonDeg * THREE.MathUtils.DEG2RAD;
+      out.set(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon));
+      earthMesh.updateMatrixWorld(true);
+      return out.applyMatrix4(earthMesh.matrixWorld);
+    }
+    function cityRadial(city, out) {
+      citySurfaceWorld(city.lat, city.lon, _cityP);
+      earthCenter(_cityC);
+      return out.subVectors(_cityP, _cityC).normalize();
+    }
+    function cityOrbitRadius() {
+      const sp = realmWorldPos('space');
+      earthCenter(_cityC);
+      return Math.max(EARTH_R + 1, sp.distanceTo(_cityC));
+    }
+    function cityPlaceCamera(radial, out) {
+      earthCenter(_cityC);
+      return out.copy(_cityC).addScaledVector(radial, cityOrbitRadius());
+    }
+    function cityLocalNorth(up, out) {
+      citySurfaceWorld(90, 0, _cityPole);
+      earthCenter(_cityC);
+      _cityPole.sub(_cityC).normalize();
+      out.copy(_cityPole).addScaledVector(up, -_cityPole.dot(up));
+      if (out.lengthSq() < 1e-8) out.set(0, 0, -1);
+      else out.normalize();
+      return out;
+    }
+    function cityLocalFrame(origin, up, north, east, south) {
+      earthCenter(_cityC);
+      up.subVectors(origin, _cityC);
+      if (up.lengthSq() < 1e-8) up.set(0, 1, 0);
+      else up.normalize();
+      cityLocalNorth(up, north);
+      east.crossVectors(north, up);
+      if (east.lengthSq() < 1e-8) east.set(1, 0, 0);
+      else east.normalize();
+      south.copy(north).multiplyScalar(-1);
+      return up;
+    }
+    function cityDirToLocalAngles(dir, origin = camera.position) {
+      cityLocalFrame(origin, _cityLocalUp, _cityLocalNorth, _cityLocalEast, _cityLocalSouth);
+      const lx = dir.dot(_cityLocalEast);
+      const ly = dir.dot(_cityLocalUp);
+      const lz = dir.dot(_cityLocalSouth);
+      return {
+        yaw: Math.atan2(-lx, -lz),
+        pitch: Math.asin(THREE.MathUtils.clamp(ly, -1, 1)),
+      };
+    }
+    function cityApplyLocalLook(pitch) {
+      if (!earthMesh) return false;
+      cityLocalFrame(camera.position, _cityLocalUp, _cityLocalNorth, _cityLocalEast, _cityLocalSouth);
+      _cityLocalMat.makeBasis(_cityLocalEast, _cityLocalUp, _cityLocalSouth);
+      _cityBasisQ.setFromRotationMatrix(_cityLocalMat);
+      _cityLocalEuler.set(pitch, look.yaw, 0, 'YXZ');
+      _cityLocalQ.setFromEuler(_cityLocalEuler);
+      camera.quaternion.copy(_cityBasisQ).multiply(_cityLocalQ);
+      return true;
+    }
+    function cityCaptureLocalLook() {
+      if (!earthMesh) return;
+      camera.getWorldDirection(_cityLook);
+      const local = cityDirToLocalAngles(_cityLook, camera.position);
+      look.yaw = local.yaw;
+      look.pitch = local.pitch;
+    }
+    function cityLookToWorld() {
+      camera.getWorldDirection(_cityLook);
+      look.yaw = Math.atan2(-_cityLook.x, -_cityLook.z);
+      look.pitch = Math.asin(THREE.MathUtils.clamp(_cityLook.y, -1, 1));
+    }
+    function cityLookAngles(city) {
+      /* Arrival framing in the city's own horizon: yaw 0 faces local north,
+         pitch -1.28 matches the default SPACE view so the local sky stays in frame. */
+      cityRadial(city, _cityUp);
+      cityLocalNorth(_cityUp, _cityNorth);
+      _cityLook.copy(_cityNorth).multiplyScalar(Math.cos(1.28)).addScaledVector(_cityUp, -Math.sin(1.28)).normalize();
+      return { yaw: 0, pitch: -1.28 };
+    }
+    function cityNavSyncCompass() {
+      if (!compassFollowOn || typeof v20 === 'undefined') return;
+      if (!v20.northLocked) {
+        v20.lookYaw0 = look.yaw;
+        if (v20.heading != null) v20.relYaw0 = v20YawFromHeading(v20.heading);
+      }
+    }
+    function cityLerpAngle(a, b, t) {
+      const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+      return a + d * t;
+    }
+    function cityNavSelect(id) {
+      const city = CITY_BY_ID[id];
+      if (!city || realmMode !== 'space' || realmTravel.active || !earthMesh) return false;
+      cityRadial(city, _cityDir);
+      _cityFrom.subVectors(camera.position, earthCenter(_cityC));
+      if (_cityFrom.lengthSq() < 1e-6) _cityFrom.set(0, 1, 0);
+      else _cityFrom.normalize();
+      const ang = _cityFrom.angleTo(_cityDir);
+      if (!cityNav.hold) cityCaptureLocalLook();
+      cityNav.hold = true;
+      cityNav.follow = true;
+      cityNav.flying = true;
+      cityNav.id = city.id;
+      cityNav.t = 0;
+      cityNav.dur = reduced ? 0.28 : THREE.MathUtils.clamp(1.7 + ang * 0.62, 1.8, 3.8);
+      cityNav.fromDir.copy(_cityFrom);
+      cityNav.fromYaw = look.yaw;
+      cityNav.fromPitch = look.pitch;
+      cityNav.pos.copy(camera.position);
+      if (citySelect && citySelect.value !== city.id) citySelect.value = city.id;
+      cityNavSyncMenu();
+      return true;
+    }
+    function cityNavUpdate(dt) {
+      cityNavSyncMenu();
+      if (!cityNavActive() || !earthMesh) return;
+      const city = cityNav.follow ? CITY_BY_ID[cityNav.id] : null;
+      if (cityNav.flying && city) {
+        cityNav.t += dt;
+        const u = Math.min(1, cityNav.t / Math.max(0.001, cityNav.dur));
+        const e = u * u * (3 - 2 * u);
+        const ee = e * e * (3 - 2 * e);
+        cityRadial(city, _cityDir);
+        const align = THREE.MathUtils.clamp(cityNav.fromDir.dot(_cityDir), -1, 1);
+        if (align > 0.9995) {
+          _cityUp.copy(cityNav.fromDir).lerp(_cityDir, ee).normalize();
+        } else if (align < -0.9995) {
+          _cityNorth.set(0, 1, 0);
+          if (Math.abs(cityNav.fromDir.dot(_cityNorth)) > 0.9) _cityNorth.set(1, 0, 0);
+          _cityNorth.crossVectors(cityNav.fromDir, _cityNorth).normalize();
+          _cityQ.setFromAxisAngle(_cityNorth, Math.PI * ee);
+          _cityUp.copy(cityNav.fromDir).applyQuaternion(_cityQ).normalize();
+        } else {
+          _cityQ.setFromUnitVectors(cityNav.fromDir, _cityDir);
+          _cityQi.identity().slerp(_cityQ, ee);
+          _cityUp.copy(cityNav.fromDir).applyQuaternion(_cityQi).normalize();
+        }
+        cityPlaceCamera(_cityUp, cityNav.pos);
+        const aim = cityLookAngles(city);
+        look.yaw = cityLerpAngle(cityNav.fromYaw, aim.yaw, ee);
+        look.pitch = THREE.MathUtils.lerp(cityNav.fromPitch, aim.pitch, ee);
+        if (u >= 1) {
+          cityNav.flying = false;
+          cityRadial(city, _cityDir);
+          cityPlaceCamera(_cityDir, cityNav.pos);
+          look.yaw = aim.yaw;
+          look.pitch = aim.pitch;
+          cityNavSyncCompass();
+        }
+      } else if (cityNav.follow && city) {
+        cityRadial(city, _cityDir);
+        cityPlaceCamera(_cityDir, cityNav.pos);
+      }
+      applyLookCamera();
+    }
+    cityNavFillMenu();
+    if (citySelect) {
+      citySelect.addEventListener('change', () => {
+        if (!citySelect.value) return;
+        cityNavSelect(citySelect.value);
+      });
+    }
+    cityNavSyncMenu();
     function earthBlocks(dirWorld, origin = camera.position) {
       if (!earthGroup.visible || !earthMesh) return false;
       const c = earthCenter(new THREE.Vector3(), origin);
@@ -5109,6 +5487,49 @@
       });
     }
 
+    const _skyUp = new THREE.Vector3();
+    const _skyNorth = new THREE.Vector3();
+    const _skyEast = new THREE.Vector3();
+    const _skySouth = new THREE.Vector3();
+    const _skyInv = new THREE.Matrix4();
+    const _skyLocal = new THREE.Vector3();
+    function skyObserver() {
+      if (realmMode === 'space' && cityNav.hold && earthMesh) {
+        if (!cityNav.flying && cityNav.follow && CITY_BY_ID[cityNav.id]) return CITY_BY_ID[cityNav.id];
+        earthCenter(_cityC);
+        _skyUp.subVectors(camera.position, _cityC);
+        if (_skyUp.lengthSq() > 1e-8) {
+          earthMesh.updateMatrixWorld(true);
+          _skyInv.copy(earthMesh.matrixWorld).invert();
+          _skyLocal.copy(camera.position).applyMatrix4(_skyInv);
+          if (_skyLocal.lengthSq() > 1e-8) {
+            _skyLocal.normalize();
+            return {
+              lat: Math.asin(THREE.MathUtils.clamp(_skyLocal.y, -1, 1)) * THREE.MathUtils.RAD2DEG,
+              lon: Math.atan2(-_skyLocal.z, _skyLocal.x) * THREE.MathUtils.RAD2DEG,
+              name: 'Orbit',
+            };
+          }
+        }
+      }
+      return HAWAII;
+    }
+    function alignSkyToObserver(date) {
+      const obs = skyObserver();
+      if (obs === HAWAII || !earthMesh || realmMode !== 'space') {
+        celestialGroup.matrix.copy(celestial.Mhor).multiply(celestial.P4);
+        return;
+      }
+      eqToHorMatrix(date, celestial.Mobs, obs.lat, obs.lon);
+      citySurfaceWorld(obs.lat, obs.lon, _cityP);
+      earthCenter(_cityC);
+      _skyUp.subVectors(_cityP, _cityC).normalize();
+      cityLocalNorth(_skyUp, _skyNorth);
+      _skyEast.crossVectors(_skyNorth, _skyUp).normalize();
+      _skySouth.copy(_skyNorth).multiplyScalar(-1);
+      celestial.Msky.makeBasis(_skyEast, _skyUp, _skySouth);
+      celestialGroup.matrix.copy(celestial.Msky).multiply(celestial.Mobs).multiply(celestial.P4);
+    }
     function updateCelestial(dt) {
       updateSkyState(false, dt);
       const now = skyNow();
@@ -5118,7 +5539,7 @@
         celestial.precAt = nowMs;
       }
       eqToHorMatrix(now, celestial.Mhor);
-      celestialGroup.matrix.copy(celestial.Mhor).multiply(celestial.P4);
+      alignSkyToObserver(now);
       celestialGroup.matrixWorldNeedsUpdate = true;
       celestialAnchor.position.copy(camera.position);
       /* Underwater: no sky through the water column (same timing as the dome swap in travel). */
@@ -5500,7 +5921,7 @@
       if (e.key === 'Escape') hideSkyPopup();
     });
 
-    const SKY_CLICK_BLOCK = 'a, button, input, select, textarea, .rack-tile-host, .reel-frame, .realm-portal, [data-project], [data-reel], .pm, #sky-popup, .site-header, .hud-bottom, #v20-compass';
+    const SKY_CLICK_BLOCK = 'a, button, input, select, textarea, .rack-tile-host, .reel-frame, .realm-portal, [data-project], [data-reel], .pm, #sky-popup, .site-header, .hud-bottom, #v20-compass, #v21-city';
     let skyDown = null;
     view.addEventListener('pointerdown', (e) => {
       const t = e.target instanceof Element ? e.target : null;
@@ -5777,7 +6198,13 @@
 
     function rovWaterSurfaceY() { return SPHERE_CENTER.y + SEA_WATER_Y; }
     /** True when the camera is below the sea surface (ocean realm or diving / surfacing). */
-    function cameraUnderwater() { return camera.position.y < rovWaterSurfaceY() - 0.05; }
+    function cameraUnderwater() {
+      /* City fly-to moves the SPACE camera around Earth, so its world Y can fall
+         below the sea surface. That height test is only meaningful in the ocean. */
+      if (realmMode === 'space') return false;
+      if (realmTravel.active && (realmTravel.fromMode === 'space' || realmTravel.nextMode === 'space')) return false;
+      return camera.position.y < rovWaterSurfaceY() - 0.05;
+    }
 
     /* ── deterministic noise ─────────────────────────────────────────── */
     function rovHash(x, y) {
@@ -7036,7 +7463,8 @@
       const gd2 = pv2 && pv2.position ? S.eciToGeodetic(pv2.position, S.gstime(d2)) : gd;
       const la1 = gd.latitude; const la2 = gd2.latitude; const dl = gd2.longitude - gd.longitude;
       const hdg = (Math.atan2(Math.sin(dl) * Math.cos(la2), Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dl)) * 180 / Math.PI + 360) % 360;
-      const look = S.ecfToLookAngles(ISS_OBS, ecf);
+      const obs = skyObserver();
+      const look = S.ecfToLookAngles({ latitude: obs.lat * Math.PI / 180, longitude: obs.lon * Math.PI / 180, height: 0.005 }, ecf);
       const alt = look.elevation * 180 / Math.PI;
       const az = ((look.azimuth * 180 / Math.PI) % 360 + 360) % 360;
       /* inertial (equator-of-date) position with the SAME GMST as updateEarth() */
@@ -7046,7 +7474,7 @@
       const eci2 = issRzEcf(ecf2, EPH.gmstDeg(d2) * Math.PI / 180, new THREE.Vector3());
       /* Earth's cylindrical shadow */
       let sunlit = true; let sunAlt = null;
-      const eph = celestial.eph;
+      const eph = (obs !== HAWAII && EPH.computeSky) ? EPH.computeSky(date, obs.lat, obs.lon) : celestial.eph;
       if (eph) {
         sunAlt = eph.sun.alt;
         const sv = EPH.raDecToVec(eph.sun.raH, eph.sun.decD);
@@ -7056,15 +7484,16 @@
       }
       const above = alt > 0;
       const visible = above && sunlit && sunAlt != null && sunAlt < -6;
-      const status = visible ? 'Visible from Honolulu now'
-        : above ? (sunAlt != null && sunAlt >= -6 ? 'Above Honolulu horizon (daylight / twilight)' : 'Above Honolulu horizon (in Earth\u2019s shadow)')
-          : 'Below Honolulu horizon';
+      const place = obs.name || HAWAII.name;
+      const status = visible ? `Visible from ${place} now`
+        : above ? (sunAlt != null && sunAlt >= -6 ? `Above ${place} horizon (daylight / twilight)` : `Above ${place} horizon (in Earth\u2019s shadow)`)
+          : `Below ${place} horizon`;
       return {
         t: date.toISOString(),
         lat: S.degreesLat(gd.latitude), lon: S.degreesLong(gd.longitude), altKm: gd.height,
         velKmS: Math.hypot(pv.velocity.x, pv.velocity.y, pv.velocity.z),
         headingDeg: hdg, heading: ISS_CARD[Math.round(hdg / 22.5) % 16],
-        honoluluAltDeg: alt, honoluluAzDeg: az, rangeKm: look.rangeSat,
+        honoluluAltDeg: alt, honoluluAzDeg: az, observerAltDeg: alt, observerAzDeg: az, observer: place, rangeKm: look.rangeSat,
         aboveHorizon: above, isSunlit: sunlit, sunAltDeg: sunAlt, visibleFromHonolulu: visible, status,
         eci, eci2,
         source: ISS.tle.source, tleMode: ISS.tle.mode, epoch: new Date(ISS.tle.epochMs).toISOString(), fetchedAt: new Date(ISS.tle.fetchedAt).toISOString(),
@@ -7368,8 +7797,9 @@
         const b = celestial.bodies[slug];
         if (!b) return null;
         const d = celDirWorld(b.local, new THREE.Vector3());
-        const yaw = Math.atan2(-d.x, -d.z);
-        const pitch = Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
+        const local = (cityNavActive() && earthMesh) ? cityDirToLocalAngles(d) : null;
+        const yaw = local ? local.yaw : Math.atan2(-d.x, -d.z);
+        const pitch = local ? local.pitch : Math.asin(THREE.MathUtils.clamp(d.y, -1, 1));
         look.yaw = yaw; look.pitch = lookPitchClamp(pitch + pitchOffsetDeg * THREE.MathUtils.DEG2RAD);
         applyLookCamera();
         return { yaw: yaw * THREE.MathUtils.RAD2DEG, pitch: look.pitch * THREE.MathUtils.RAD2DEG };
@@ -7378,7 +7808,9 @@
         const c = celestial.consById[id];
         if (!c) return null;
         const d = celDirWorld(c.center, new THREE.Vector3());
-        look.yaw = Math.atan2(-d.x, -d.z); look.pitch = lookPitchClamp(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)) + pitchOffsetDeg * THREE.MathUtils.DEG2RAD);
+        const local = (cityNavActive() && earthMesh) ? cityDirToLocalAngles(d) : null;
+        look.yaw = local ? local.yaw : Math.atan2(-d.x, -d.z);
+        look.pitch = lookPitchClamp((local ? local.pitch : Math.asin(THREE.MathUtils.clamp(d.y, -1, 1))) + pitchOffsetDeg * THREE.MathUtils.DEG2RAD);
         applyLookCamera();
         return { alt: Math.asin(d.y) * THREE.MathUtils.RAD2DEG };
       };
@@ -8808,6 +9240,7 @@
       v7UpdateRovNav(dt);
       updateRov(dt);
       updateSurfaceBtn();
+      cityNavUpdate(dt);
       updateCelestial(dt);
       updateIss();
       v15Update();
@@ -11461,10 +11894,10 @@
       return -THREE.MathUtils.degToRad(headingDeg);
     }
     function v20SceneHeadingFromCompass(compassDeg) {
-      /* The camera looks out the back of the phone. Compass heading is 180°
-         from that facing direction, so north on the device is south in the
-         uncorrected reading. Relative turn direction is unchanged. */
-      return v20WrapDeg(compassDeg + 180);
+      /* iOS webkitCompassHeading is the direction the phone is facing:
+         0 = north, 90 = east. The camera looks out the back of the phone,
+         and scene heading 0 looks toward the demoreel, which is north. */
+      return v20WrapDeg(compassDeg);
     }
     /* W3C: earth X east, Y north, Z up. Device x right, y top, z out of the screen.
        R = Rz(alpha) Rx(beta) Ry(gamma). Camera looks out the back, device -z. */
@@ -11632,7 +12065,7 @@
       v20SetTargetFromPose();
     }
     function v20UpdateCompassLook(dt) {
-      if (!compassFollowOn || !v20.hasTarget || realmTravel.active) return;
+      if (!compassFollowOn || !v20.hasTarget || realmTravel.active || cityNav.flying) return;
       v20ApplyGyro(Math.min(dt, 0.05));
       const a = 1 - Math.exp(-Math.max(dt, 0) / v20.tau);
       look.yaw = v20WrapPi(look.yaw + v20WrapPi(v20.targetYaw - look.yaw) * a);
@@ -11743,6 +12176,100 @@
       window.addEventListener('pagehide', () => v20Stop(false));
     }
     if (window.__sky) {
+      window.__sky.cityNav = () => ({
+        hold: cityNav.hold,
+        follow: cityNav.follow,
+        flying: cityNav.flying,
+        id: cityNav.id,
+        t: cityNav.t,
+        dur: cityNav.dur,
+        menu: !!(cityMenu && !cityMenu.hidden && cityMenu.classList.contains('is-on')),
+        cam: camera.position.toArray(),
+        yaw: look.yaw,
+        pitch: look.pitch,
+        cities: CITY_REGIONS.flatMap((g) => g.cities.map((c) => c.id)),
+      });
+      window.__sky.citySelect = (id) => cityNavSelect(id);
+      window.__sky.observerSky = (starName = 'Vega') => {
+        const obs = skyObserver();
+        const date = skyNow();
+        const i = Object.keys(celestial.named).find((k) => celestial.named[k].name === starName);
+        if (i == null || !celestial.cat) return { observer: obs.name || obs.id, lat: obs.lat, lon: obs.lon };
+        const s = celestial.cat.stars[Number(i)];
+        const local = j2000Vec(s[0], s[1]);
+        const dCel = celDirWorld(local, new THREE.Vector3()).normalize();
+        const vd = EPH.matVec(EPH.precessionMatrix(date), EPH.raDecToVec(s[0], s[1]));
+        const rd = EPH.vecToRaDec(vd);
+        const aa = raDecToAltAz(rd.raH, rd.decD, obs.lat, obs.lon, date);
+        citySurfaceWorld(obs.lat, obs.lon, _cityP);
+        earthCenter(_cityC);
+        const up = _skyUp.subVectors(_cityP, _cityC).normalize().clone();
+        cityLocalNorth(up, _skyNorth);
+        const east = _skyEast.crossVectors(_skyNorth, up).normalize().clone();
+        const alt = aa.altitude_deg * THREE.MathUtils.DEG2RAD;
+        const az = aa.azimuth_deg * THREE.MathUtils.DEG2RAD;
+        const expect = east.multiplyScalar(Math.cos(alt) * Math.sin(az))
+          .addScaledVector(_skyNorth, Math.cos(alt) * Math.cos(az))
+          .addScaledVector(up, Math.sin(alt))
+          .normalize();
+        return {
+          observer: obs.name || HAWAII.name,
+          lat: obs.lat,
+          lon: obs.lon,
+          star: starName,
+          alt: aa.altitude_deg,
+          az: aa.azimuth_deg,
+          errDeg: dCel.angleTo(expect) * THREE.MathUtils.RAD2DEG,
+          starAlpha: celestial.cur.starAlpha,
+          skyVisible: celestialAnchor.visible,
+          lineAlpha: celestial.cur.lineAlpha,
+          lines: celestial.cons.filter((c) => c.lines.visible).length,
+          iss: !!(ISS.space && ISS.space.visible),
+          moon: !!(celestial.bodies.moon && celestial.bodies.moon.spr.visible),
+        };
+      };
+      window.__sky.cityLookFrame = () => {
+        if (!earthMesh) return null;
+        camera.getWorldDirection(_cityLook);
+        cityLocalFrame(camera.position, _cityLocalUp, _cityLocalNorth, _cityLocalEast, _cityLocalSouth);
+        const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+        const local = cityDirToLocalAngles(_cityLook, camera.position);
+        return {
+          local: cityNavActive(),
+          yaw: look.yaw,
+          pitch: look.pitch,
+          localYaw: local.yaw,
+          localPitch: local.pitch,
+          lookDotUp: _cityLook.dot(_cityLocalUp),
+          lookDotNorth: _cityLook.dot(_cityLocalNorth),
+          lookDotEast: _cityLook.dot(_cityLocalEast),
+          camUpDotUp: camUp.dot(_cityLocalUp),
+          pitchMin: realmMode === 'space' ? -1.52 : -1.35,
+          pitchMax: 1.35,
+        };
+      };
+      window.__sky.cityAim = (id) => {
+        const city = CITY_BY_ID[id];
+        if (!city || !earthMesh) return null;
+        citySurfaceWorld(city.lat, city.lon, _cityP);
+        earthCenter(_cityC);
+        const radial = _cityUp.subVectors(_cityP, _cityC).normalize().clone();
+        const camDir = camera.position.clone().sub(_cityC).normalize();
+        const toCity = _cityP.clone().sub(camera.position).normalize();
+        const lookDir = camera.getWorldDirection(new THREE.Vector3());
+        const ndc = _cityP.clone().project(camera);
+        return {
+          id,
+          lat: city.lat,
+          lon: city.lon,
+          align: camDir.dot(radial),
+          facing: lookDir.dot(toCity),
+          ndc: [ndc.x, ndc.y, ndc.z],
+          onScreen: ndc.z > -1 && ndc.z < 1 && Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1,
+          cam: camera.position.toArray(),
+          surface: _cityP.toArray(),
+        };
+      };
       window.__sky.compass = () => ({
         mobile: v20.mobile,
         on: compassFollowOn,
