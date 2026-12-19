@@ -8467,8 +8467,23 @@
       if (reason === 'auto-end') v10Snow.endedAt = performance.now();
     }
     document.addEventListener('season:ended', () => v10DisposeSnow('season-ended'));
+    function v10SantaSnowWanted() {
+      if (document.getElementById('season-intro') || phase === 'intro') return false;
+      try {
+        const sched = v19EvaluateSchedule(skyNow());
+        return !!(sched && sched.santa && sched.santa.active);
+      } catch (_) {
+        return false;
+      }
+    }
     function v10SnowFrame(dt) {
       if (v10Snow.state === 'off') return;
+      const santaSnow = v10SantaSnowWanted();
+      if (v10Snow.state === 'ended') {
+        if (!santaSnow) return;
+        v10Snow.state = 'idle';
+        v10Snow.disposedReason = '';
+      }
       if (v10Snow.state === 'idle') {
         const S = window.SNOW;
         if (!S || S.seasonActive === false || !S.render3d) { v10Snow.state = S ? 'off' : 'idle'; return; }
@@ -8483,19 +8498,27 @@
         v10Snow.checkAcc = 0;
         if (!v10SeasonActive()) { v10DisposeSnow('season-ended'); return; }
       }
-      /* Hub world only: fades out for Deep Sea / Space and while travelling, so stars & planets stay clear there */
+      /* Hub snow still fades for Deep Sea / Space / travel. While Santa is displayed, snow stays on in every realm. */
       /* v11 · original auto-end clock (snow.js siteElapsed): starts once the intro has fully left, pauses while hidden */
       if (!v10Snow.clockStarted && !document.getElementById('season-intro')) v10Snow.clockStarted = true;
-      if (v10Snow.clockStarted && !document.hidden) v10Snow.elapsedMs += dt * 1000;
+      if (v10Snow.clockStarted && !document.hidden && !santaSnow) v10Snow.elapsedMs += dt * 1000;
       if (v10Snow.advanceMs) { v10Snow.elapsedMs += v10Snow.advanceMs; v10Snow.advanceMs = 0; }
-      if (v10Snow.clockStarted) {
+      if (santaSnow) {
+        /* Santa is on screen: keep recycling in every realm, including travel, ocean, and space. */
+        v10Snow.recycling = true;
+        v10Snow.stopT = -1;
+        v10Snow.endFade = 1;
+        if (v10Snow.mat) v10Snow.mat.uniforms.uStopT.value = -1;
+      } else if (v10Snow.clockStarted) {
         if (v10Snow.reelPlayed && v10Snow.elapsedMs < V11_SNOW_FALL_MS) v10Snow.elapsedMs = V11_SNOW_FALL_MS;
         if (v10Snow.elapsedMs >= V11_SNOW_FALL_MS + V11_SNOW_FADE_MS) { v10DisposeSnow('auto-end'); return; }
         v10Snow.recycling = v10Snow.elapsedMs < V11_SNOW_FALL_MS;
         if (!v10Snow.recycling && v10Snow.stopT < 0) { v10Snow.stopT = v10Snow.t; v10Snow.mat.uniforms.uStopT.value = v10Snow.t; }
         v10Snow.endFade = v10Snow.recycling ? 1 : 1 - Math.min(1, (v10Snow.elapsedMs - V11_SNOW_FALL_MS) / V11_SNOW_FADE_MS);
       }
-      const hubWant = realmMode === 'hub' && !realmTravel.active && phase !== 'intro' ? 1 : 0;
+      const hubWant = santaSnow
+        ? 1
+        : (realmMode === 'hub' && !realmTravel.active && phase !== 'intro' ? 1 : 0);
       const want = hubWant * v10Snow.endFade;
       if (!v10Snow.recycling) {
         /* end fade: follow the original linear ramp; realm fades still ease */
@@ -8640,6 +8663,7 @@
           inScene: !!(v10Snow.mesh && v10Snow.mesh.parent === worldScene), visible: !!(v10Snow.mesh && v10Snow.mesh.visible),
           count: v10Snow.count, opacity: +v10Snow.opacity.toFixed(3), frames: v10Snow.frames, t: +v10Snow.t.toFixed(2), disposedReason: v10Snow.disposedReason,
           elapsedMs: Math.round(v10Snow.elapsedMs), clockStarted: v10Snow.clockStarted, recycling: v10Snow.recycling, stopT: +v10Snow.stopT.toFixed(2), endFade: +v10Snow.endFade.toFixed(4),
+          santaSnow: v10SantaSnowWanted(),
           fallMs: V11_SNOW_FALL_MS, fadeMs: V11_SNOW_FADE_MS, reelPlayed: v10Snow.reelPlayed,
           canvas2d: document.querySelectorAll('canvas[data-season-snow]').length, scoreEl: !!document.getElementById('season-score'),
           introEl: !!document.getElementById('season-intro'), rain: { mm: rain.mm, opacity: +rain.opacity.toFixed(3) },
@@ -9801,6 +9825,9 @@
     /* ── v19 · Scheduled HST Fireworks & Dec 24 Santa Claus (Hub + Space) ──────────────────────────── */
     const V19_HST_OFFSET_MS = -10 * 3600 * 1000;
     const V19_FW_DURATION_S = 15 * 60;          /* 15 minutes */
+    const V19_NYE_START_S = 23 * 3600 + 45 * 60; /* Dec 31 23:45:00 HST */
+    const V19_NYE_END_S = 15 * 60;               /* Jan 1 00:15:00 HST */
+    const V19_NYE_MIDNIGHT_S = 12;              /* spectacular opening seconds of Jan 1 */
     const V19_SANTA_START_S = 18 * 3600;        /* Dec 24 18:00:00 HST */
     const V19_SANTA_END_S   = 24 * 3600;        /* Dec 24 24:00:00 HST (ends at Dec 25 00:00:00 HST) */
     const V19_SANTA_HUB_CYCLE_S    = 30;        /* 30 s per graceful East -> West sky pass */
@@ -9824,23 +9851,41 @@
 
     /**
      * Evaluate all v19 events for a given Date in HST (UTC-10).
-     * Precedence: On Jan 1 and Jul 4 (even if Friday), the annual special fireworks supersede
-     * the weekly Friday show so fireworks never run twice on the same date.
+     * Precedence: the New Year gala (Dec 31 23:45 through Jan 1 00:15 HST) and Jul 4
+     * supersede the weekly Friday show so fireworks never run twice on the same date.
+     * Times use the website clock, Pacific/Honolulu.
      */
     function v19EvaluateSchedule(date) {
       const h = v19HstParts(date);
       const isJan1 = h.month === 1 && h.day === 1;
       const isJul4 = h.month === 7 && h.day === 4;
-      const isSpecialDate = isJan1 || isJul4;
       const isDec24 = h.month === 12 && h.day === 24;
+      const isDec31 = h.month === 12 && h.day === 31;
+      const nyeFromDec31 = isDec31 && h.secOfDay >= V19_NYE_START_S;
+      const nyeOnJan1 = isJan1 && h.secOfDay < V19_NYE_END_S;
 
       let fireworks = null;
-      if (isSpecialDate) {
+      if (nyeFromDec31 || nyeOnJan1) {
+        const elapsedSec = nyeFromDec31
+          ? h.secOfDay - V19_NYE_START_S
+          : (24 * 3600 - V19_NYE_START_S) + h.secOfDay;
+        const durationSec = (24 * 3600 - V19_NYE_START_S) + V19_NYE_END_S;
+        fireworks = {
+          kind: 'newyear',
+          special: true,
+          gala: true,
+          midnight: nyeOnJan1 && h.secOfDay < V19_NYE_MIDNIGHT_S,
+          startSec: V19_NYE_START_S,
+          endSec: V19_NYE_END_S,
+          elapsedSec,
+          remainingSec: durationSec - elapsedSec,
+        };
+      } else if (isJul4) {
         const start = 20 * 3600;
         const end = start + V19_FW_DURATION_S;
         if (h.secOfDay >= start && h.secOfDay < end) {
           fireworks = {
-            kind: isJan1 ? 'newyear' : 'july4',
+            kind: 'july4',
             special: true,
             startSec: start,
             endSec: end,
@@ -10006,7 +10051,7 @@
 
     function v19BuildFireworks() {
       const mobile = matchMedia('(max-width: 640px)').matches;
-      const N = mobile ? 1600 : 2600;
+      const N = mobile ? 3600 : 9600;
       V19.fwMaxP = N;
       const g = new THREE.Group();
       g.name = 'v19-fireworks';
@@ -10042,7 +10087,7 @@
 
       const flashTex = v14GlowTexture('rgba(255,255,245,0.98)', 'rgba(255,220,160,0.42)');
       V19.fwFlashes = [];
-      for (let i = 0; i < 10; i += 1) {
+      for (let i = 0; i < 16; i += 1) {
         const sp = new THREE.Sprite(new THREE.SpriteMaterial({
           map: flashTex, transparent: true, opacity: 0,
           blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false,
@@ -10072,20 +10117,22 @@
       V19.fwTwinkle[i] = twinkle;
     }
 
-    function v19TriggerFlash(x, y, z, hex, scale) {
+    function v19TriggerFlash(x, y, z, hex, scale, peakOpacity) {
       let slot = V19.fwFlashes[0];
       for (const f of V19.fwFlashes) {
         if (!f.spr.visible) { slot = f; break; }
         if (f.age > slot.age) slot = f;
       }
+      const peak = peakOpacity == null ? 0.85 : peakOpacity;
       slot.spr.position.set(x, y, z);
       slot.spr.material.color.setHex(hex);
-      slot.spr.material.opacity = 0.85;
+      slot.spr.material.opacity = peak;
       slot.spr.scale.setScalar(scale);
       slot.spr.visible = true;
       slot.age = 0;
       slot.life = 0.28;
       slot.maxScale = scale;
+      slot.peak = peak;
     }
 
     /* ── v19b · screen-space placement that avoids the DOM overlays (gallery plates, Demo Reel,
@@ -10348,12 +10395,13 @@
       const palList = V19_PALETTES[kind] || V19_PALETTES.friday;
       const pal = palList[Math.floor(Math.random() * palList.length)];
       const styles = kind === 'newyear'
-        ? ['double', 'willow', 'chrysanthemum', 'ring', 'palm', 'double']
+        ? ['double', 'willow', 'chrysanthemum', 'ring', 'palm', 'peony', 'double']
         : kind === 'july4'
           ? ['double', 'ring', 'chrysanthemum', 'peony', 'double', 'palm']
           : ['chrysanthemum', 'peony', 'willow', 'ring', 'palm'];
       const style = styles[Math.floor(Math.random() * styles.length)];
-      const sizeScale = (special ? 1.15 : 0.88) + Math.random() * (special ? 0.45 : 0.35);
+      const gala = kind === 'newyear';
+      const sizeScale = ((special ? 1.15 : 0.88) + Math.random() * (special ? 0.45 : 0.35)) * (gala ? 1.18 : 1);
       const spot = v19bPickBurstSpot(kind, sizeScale);
       const depth = V19B_DEPTH;
       const target = v19bScreenToWorld(spot.cx, spot.cy, depth, new THREE.Vector3()).sub(SPHERE_CENTER);
@@ -10368,6 +10416,8 @@
         tx: target.x, ty: target.y, tz: target.z,
         age: 0, dur: flightTime,
         kind, pal, style, sizeScale,
+        gala,
+        midnight: !!V19.fwMidnightBurst,
         worldR,
         screen: { cx: spot.cx, cy: spot.cy, r: spot.r },
         trailAcc: 0,
@@ -10409,15 +10459,18 @@
     function v19ExplodeRocket(r) {
       const mobile = matchMedia('(max-width: 640px)').matches;
       const special = r.kind === 'newyear' || r.kind === 'july4';
-      const baseCount = Math.round((special ? 170 : 140) * (mobile ? 0.72 : 1.0));
+      const galaK = r.gala ? (mobile ? 1.55 : 1.85) : 1;
+      const midnightK = r.midnight ? 1.25 : 1;
+      const baseCount = Math.round((special ? 170 : 140) * (mobile ? 0.72 : 1.0) * galaK * midnightK);
       const styleK = { ring: 0.80, double: 0.86, willow: 0.66, palm: 0.86, peony: 0.84, chrysanthemum: 0.80 }[r.style] || 0.82;
       const speedBase = r.worldR ? (r.worldR / styleK) : (special ? 15.5 : 12.2) * r.sizeScale;
-      const psz = r.worldR ? THREE.MathUtils.clamp(r.worldR / 2.7, 1.2, 2.8) * (innerWidth <= 640 ? 0.85 : 1) : 1.0;
+      const psz = r.worldR ? THREE.MathUtils.clamp(r.worldR / 2.7, 1.2, r.gala ? 1.62 : 2.8) * (innerWidth <= 640 ? 0.85 : 1) : 1.0;
+      const sizeK = r.gala ? Math.min(r.sizeScale, 1.22) : r.sizeScale;
       const cA = r.pal[0];
       const cB = r.pal[1];
       const cC = r.kind === 'july4' ? 0xffffff : (r.kind === 'newyear' ? 0xffe07a : cB);
 
-      v19TriggerFlash(r.tx, r.ty, r.tz, cA, r.worldR ? r.worldR * 1.1 : 12 * r.sizeScale);
+      v19TriggerFlash(r.tx, r.ty, r.tz, cA, (r.worldR ? r.worldR * 1.1 : 12 * r.sizeScale) * (r.gala ? 0.92 : 1) * (r.midnight ? 1.08 : 1), r.gala ? 0.48 : 0.85);
       V19.fwBurstCount += 1;
 
       if (r.style === 'ring') {
@@ -10431,7 +10484,7 @@
           const sp = speedBase * (0.94 + Math.random() * 0.12);
           const col = (i % 2 === 0) ? cA : cB;
           v19SpawnFwParticle(r.tx, r.ty, r.tz, V19._v1.x * sp, V19._v1.y * sp, V19._v1.z * sp,
-            col, (3.8 * r.sizeScale) * psz, 2.0 + Math.random() * 0.6, 1.35, 3.6, 1.0);
+            col, (3.8 * sizeK) * psz, 2.0 + Math.random() * 0.6, 1.35, 3.6, 1.0);
         }
         if (special) {
           const coreN = Math.round(count * 0.45);
@@ -10441,7 +10494,7 @@
             const sr = Math.sqrt(1 - u * u);
             const sp = speedBase * (0.38 + Math.random() * 0.22);
             v19SpawnFwParticle(r.tx, r.ty, r.tz, sr * Math.cos(phi) * sp, u * sp, sr * Math.sin(phi) * sp,
-              cC, (3.2 * r.sizeScale) * psz, 1.7 + Math.random() * 0.4, 1.5, 3.2, 2.0);
+              cC, (3.2 * sizeK) * psz, 1.7 + Math.random() * 0.4, 1.5, 3.2, 2.0);
           }
         }
         return;
@@ -10460,7 +10513,7 @@
           const sp = speedBase * (0.95 + Math.random() * 0.16);
           const col = (r.kind === 'july4' && i % 3 === 0) ? midCol : outerCol;
           v19SpawnFwParticle(r.tx, r.ty, r.tz, sr * Math.cos(phi) * sp, u * sp, sr * Math.sin(phi) * sp,
-            col, (4.1 * r.sizeScale) * psz, 2.2 + Math.random() * 0.6, 1.25, 3.9, 1.5);
+            col, (4.1 * sizeK) * psz, 2.2 + Math.random() * 0.6, 1.25, 3.9, 1.5);
         }
         for (let i = 0; i < innerN; i += 1) {
           const u = Math.random() * 2 - 1;
@@ -10468,7 +10521,7 @@
           const sr = Math.sqrt(1 - u * u);
           const sp = speedBase * (0.48 + Math.random() * 0.14);
           v19SpawnFwParticle(r.tx, r.ty, r.tz, sr * Math.cos(phi) * sp, u * sp, sr * Math.sin(phi) * sp,
-            innerCol, (3.5 * r.sizeScale) * psz, 1.9 + Math.random() * 0.5, 1.35, 3.2, 2.2);
+            innerCol, (3.5 * sizeK) * psz, 1.9 + Math.random() * 0.5, 1.35, 3.2, 2.2);
         }
         return;
       }
@@ -10482,7 +10535,7 @@
           const sr = Math.sqrt(1 - u * u);
           const sp = speedBase * (0.55 + Math.random() * 0.55);
           v19SpawnFwParticle(r.tx, r.ty, r.tz, sr * Math.cos(phi) * sp, u * sp + 2.0, sr * Math.sin(phi) * sp,
-            i % 3 === 0 ? col2 : col, (3.4 * r.sizeScale) * psz, 2.8 + Math.random() * 0.8, 1.65, 5.2, 2.4);
+            i % 3 === 0 ? col2 : col, (3.4 * sizeK) * psz, 2.8 + Math.random() * 0.8, 1.65, 5.2, 2.4);
         }
         return;
       }
@@ -10500,7 +10553,7 @@
             const frac = 0.45 + (k / perFrond) * 0.65;
             const sp = speedBase * frac;
             v19SpawnFwParticle(r.tx, r.ty, r.tz, dx * sp, dy * sp, dz * sp,
-              col, ((2.6 + frac * 1.9) * r.sizeScale) * psz, 2.1 + frac * 0.45, 1.3, 4.4, 1.2);
+              col, ((2.6 + frac * 1.9) * sizeK) * psz, 2.1 + frac * 0.45, 1.3, 4.4, 1.2);
           }
         }
         return;
@@ -10514,7 +10567,7 @@
         const sp = speedBase * (isPeony ? (0.8 + Math.random() * 0.25) : (0.65 + Math.random() * 0.45));
         const col = (i % 3 === 0) ? cB : cA;
         v19SpawnFwParticle(r.tx, r.ty, r.tz, sr * Math.cos(phi) * sp, u * sp, sr * Math.sin(phi) * sp,
-          col, ((isPeony ? 4.0 : 3.6) * r.sizeScale) * psz, 2.0 + Math.random() * 0.7, 1.25, 3.8, isPeony ? 0.8 : 1.8);
+          col, ((isPeony ? 4.0 : 3.6) * sizeK) * psz, 2.0 + Math.random() * 0.7, 1.25, 3.8, isPeony ? 0.8 : 1.8);
       }
     }
 
@@ -10528,36 +10581,60 @@
       if (V19.fwGroup) V19.fwGroup.visible = false;
     }
 
-    function v19UpdateFireworks(dt, fwEvent, inHub, bigJump) {
-      if (bigJump && (!fwEvent || !inHub || V19.fwActiveKind !== fwEvent.kind)) {
+    function v19UpdateFireworks(dt, fwEvent, inView, bigJump) {
+      if (bigJump && (!fwEvent || !inView || V19.fwActiveKind !== fwEvent.kind)) {
         v19ClearFireworks();
         V19.fwActiveKind = null;
+        V19.fwMidnightBurst = false;
         return;
       }
-      if (!inHub) {
+      if (!inView) {
         V19.fwGroup.visible = false;
         return;
       }
       V19.fwGroup.position.copy(SPHERE_CENTER);
+      /* Ocean terrain and Earth can hide bursts placed in front of the camera, so overlay them outside the hub. */
+      const overlay = realmMode !== 'hub' || realmTravel.active;
+      if (V19.fwPoints && V19.fwPoints.material.depthTest === overlay) {
+        V19.fwPoints.material.depthTest = !overlay;
+        V19.fwPoints.material.needsUpdate = true;
+        V19.fwPoints.renderOrder = overlay ? 28 : 12;
+        for (const f of V19.fwFlashes) {
+          f.spr.material.depthTest = !overlay;
+          f.spr.material.needsUpdate = true;
+          f.spr.renderOrder = overlay ? 27 : 11;
+        }
+      }
 
       if (fwEvent) {
         const prevKind = V19.fwActiveKind;
         V19.fwActiveKind = fwEvent.kind;
-        if (prevKind !== fwEvent.kind || bigJump) {
-          V19.fwLaunchCd = 0.04;
+        V19.fwMidnightBurst = !!fwEvent.midnight;
+        if (prevKind !== fwEvent.kind || bigJump || (fwEvent.midnight && !V19.fwMidnightArmed)) {
+          V19.fwLaunchCd = 0.02;
+          if (fwEvent.midnight) V19.fwMidnightArmed = true;
         }
+        if (!fwEvent.midnight) V19.fwMidnightArmed = false;
         V19.fwLaunchCd -= dt;
         if (V19.fwLaunchCd <= 0) {
           const special = fwEvent.kind === 'newyear' || fwEvent.kind === 'july4';
+          const gala = !!fwEvent.gala;
+          const midnight = !!fwEvent.midnight;
           const narrow = innerWidth <= 640;
-          const salvo = special
-            ? (narrow ? (Math.random() < 0.5 ? 2 : 1) : (Math.random() < 0.45 ? 3 : 2))
-            : (narrow ? 1 : (Math.random() < 0.4 ? 2 : 1));
+          let salvo;
+          if (gala && midnight) salvo = narrow ? 3 : 4;
+          else if (gala) salvo = narrow ? (Math.random() < 0.45 ? 3 : 2) : (Math.random() < 0.4 ? 4 : 3);
+          else if (special) salvo = narrow ? (Math.random() < 0.5 ? 2 : 1) : (Math.random() < 0.45 ? 3 : 2);
+          else salvo = narrow ? 1 : (Math.random() < 0.4 ? 2 : 1);
           for (let k = 0; k < salvo; k += 1) v19LaunchRocket(fwEvent.kind);
-          V19.fwLaunchCd = special ? (0.5 + Math.random() * 0.45) : (0.62 + Math.random() * 0.5);
+          if (gala && midnight) V19.fwLaunchCd = narrow ? 0.22 : 0.18;
+          else if (gala) V19.fwLaunchCd = narrow ? (0.32 + Math.random() * 0.08) : (0.28 + Math.random() * 0.08);
+          else V19.fwLaunchCd = special ? (0.5 + Math.random() * 0.45) : (0.62 + Math.random() * 0.5);
         }
       } else {
         V19.fwActiveKind = null;
+        V19.fwMidnightBurst = false;
+        V19.fwMidnightArmed = false;
       }
 
       for (let i = V19.fwRockets.length - 1; i >= 0; i -= 1) {
@@ -10630,7 +10707,7 @@
           f.spr.material.opacity = 0;
         } else {
           const p = f.age / f.life;
-          f.spr.material.opacity = (1 - p) * (1 - p) * 0.85;
+          f.spr.material.opacity = (1 - p) * (1 - p) * (f.peak == null ? 0.85 : f.peak);
           f.spr.scale.setScalar(f.maxScale * (0.7 + p * 0.8));
           activeFlashes += 1;
         }
@@ -11256,8 +11333,9 @@
       const ready = phase === 'ready' && !realmTravel.active;
       const inHub = ready && realmMode === 'hub';
       const inSpace = ready && realmMode === 'space' && earthGroup.visible && !!earthMesh;
+      const fwView = (phase === 'ready' || realmTravel.active) && !document.getElementById('season-intro');
 
-      v19UpdateFireworks(dt, sched.fireworks, inHub, bigJump);
+      v19UpdateFireworks(dt, sched.fireworks, fwView, bigJump);
       v19UpdateSanta(dt, date, sched.santa, inHub, inSpace, bigJump);
     }
 
