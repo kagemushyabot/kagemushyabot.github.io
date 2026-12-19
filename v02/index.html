@@ -50,6 +50,10 @@
       inset: 0;
       overflow: hidden;
       pointer-events: none;
+      /* iOS Safari can paint 3D-transformed children outside overflow:hidden.
+         A containing layer keeps CSS3D plates clipped to the viewport. */
+      transform: translateZ(0);
+      -webkit-transform: translateZ(0);
     }
     /* Camera look: left-drag / 1-finger drag always rotates — never native image/link drag or text selection. */
     #view { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -113,6 +117,10 @@
       position: relative;
       background: #fff;
       box-shadow: 0 12px 30px rgba(0,0,0,.38);
+      /* The white matte is the back of the plate. Hide that face so a plate that turns
+         away from the camera cannot paint a white sheet. */
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
     }
     .rack-tile-host .plate-back {
       position: absolute;
@@ -121,6 +129,8 @@
       /* Keep matte flush so demoreel frame matches project plates */
       transform: translateZ(0);
       pointer-events: none;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
     }
     .rack-tile-host .plate-front {
       position: relative;
@@ -135,6 +145,8 @@
       transform: translateZ(1px);
       transform-style: preserve-3d;
       background: transparent;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
     }
     .rack-tile-host .tile {
       display: block;
@@ -825,6 +837,40 @@
       #v12-space-dock .realm-portal.is-docked .portal-disc { width: 42px; height: 42px; }
       #v12-space-dock .realm-portal.is-docked .portal-label { font-size: .56rem; }
     }
+
+    /* v20 · mobile compass camera follow */
+    #v20-compass {
+      position: fixed;
+      z-index: 40;
+      top: calc(var(--v7-hdr, 3.25rem) + .55rem + env(safe-area-inset-top, 0px));
+      right: calc(.7rem + env(safe-area-inset-right, 0px));
+      width: 42px;
+      height: 42px;
+      display: none;
+      place-items: center;
+      padding: 0;
+      border-radius: 50%;
+      border: 1px solid rgba(190,236,244,.55);
+      background: rgba(14,22,38,.58);
+      color: #e8e6e0;
+      box-shadow: 0 6px 18px rgba(0,0,0,.35);
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    #v20-compass.is-available { display: grid; }
+    #v20-compass svg { width: 22px; height: 22px; display: block; }
+    #v20-compass[aria-pressed="true"] {
+      background: rgba(125,222,184,.94);
+      color: #0c101c;
+      border-color: #7ddeb8;
+    }
+    #v20-compass:focus-visible { outline: 1px solid rgba(125,222,184,.7); outline-offset: 2px; }
+    body.realm-space #v20-compass {
+      top: calc(.7rem + env(safe-area-inset-top, 0px));
+    }
+    body:has(#season-intro) #v20-compass,
+    body.rov-dive #v20-compass { display: none; }
   </style>
 </head>
 <body class="is-home is-v02">
@@ -835,6 +881,13 @@
       <a href="/v02/resume/">Resume</a>
     </nav>
   </header>
+  <button type="button" id="v20-compass" hidden aria-pressed="false" aria-label="Turn on compass camera follow" title="Compass camera">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.2"/>
+      <path d="M12 4.2v2.1M12 17.7v2.1M4.2 12h2.1M17.7 12h2.1"/>
+      <path d="M12 12 15.4 8.2 12.8 13.6 8.6 15.8Z" fill="currentColor" stroke="none"/>
+    </svg>
+  </button>
 
   <div class="hud">
     <div class="v7-sky">
@@ -1245,12 +1298,14 @@
      * gesture and the single trailing click is swallowed (no modal / navigation after a drag).
      */
     const LOOK_DRAG_PX = 6;
-    const LOOK_NO_DRAG = '.pm, #sky-popup, .site-header, .hud, .hud-bottom, .realm-portal, video[controls], input, select, textarea';
+    const LOOK_NO_DRAG = '.pm, #sky-popup, .site-header, .hud, .hud-bottom, .realm-portal, #v20-compass, video[controls], input, select, textarea';
     let lookPress = null;
+    let compassFollowOn = false;
     let lookSwallowClick = 0;
     function lookPitchClamp(p) { return THREE.MathUtils.clamp(p, realmMode === 'space' ? -1.52 : -1.35, 1.35); }
     window.addEventListener('pointerdown', (e) => {
       if (lookPress) return;
+      if (compassFollowOn) return;
       if (!lookActive || realmTravel.active) return;
       if (e.pointerType === 'mouse' ? e.button !== 0 : !e.isPrimary) return;
       const t = e.target instanceof Element ? e.target : null;
@@ -5408,7 +5463,7 @@
       if (e.key === 'Escape') hideSkyPopup();
     });
 
-    const SKY_CLICK_BLOCK = 'a, button, input, select, textarea, .rack-tile-host, .reel-frame, .realm-portal, [data-project], [data-reel], .pm, #sky-popup, .site-header, .hud-bottom';
+    const SKY_CLICK_BLOCK = 'a, button, input, select, textarea, .rack-tile-host, .reel-frame, .realm-portal, [data-project], [data-reel], .pm, #sky-popup, .site-header, .hud-bottom, #v20-compass';
     let skyDown = null;
     view.addEventListener('pointerdown', (e) => {
       const t = e.target instanceof Element ? e.target : null;
@@ -8614,6 +8669,35 @@
       applyBodyScale(b);
     }
 
+    /* CSS3DRenderer paints every plate, including plates behind the camera.
+       When a plate crosses the near plane its CSS transform explodes into a huge rectangle.
+       The plate matte is white, so WebKit can flash that rectangle across the view.
+       Hide a plate only while any of its corners is behind the near plane; plates in front stay visible. */
+    const _cssCullCorner = new THREE.Vector3();
+    function cssPlateCrossesNearPlane(entry) {
+      const host = entry.cssObj.element;
+      const hw = (parseFloat(host.style.width) || 0) * 0.5;
+      const hh = (parseFloat(host.style.height) || 0) * 0.5;
+      entry.cssObj.updateMatrixWorld(true);
+      const limit = -camera.near;
+      for (let i = 0; i < 4; i += 1) {
+        const sx = (i === 0 || i === 3) ? -1 : 1;
+        const sy = i < 2 ? -1 : 1;
+        _cssCullCorner.set(sx * hw, sy * hh, 0).applyMatrix4(entry.cssObj.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+        if (_cssCullCorner.z > limit) return true;
+      }
+      return false;
+    }
+    function cullCssPlatesBehindCamera() {
+      camera.updateMatrixWorld();
+      camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+      for (let i = 0; i < plateEntries.length; i += 1) {
+        const entry = plateEntries[i];
+        const show = realmMode === 'hub' && !cssPlateCrossesNearPlane(entry);
+        if (entry.cssObj.visible !== show) entry.cssObj.visible = show;
+      }
+    }
+
     function animate() {
       requestAnimationFrame(animate);
       const dt = Math.min(clock.getDelta(), 0.05) * v7Clock.scale;
@@ -8621,6 +8705,7 @@
       if (phase === 'stream') updateStream(dt);
       updateRealmTravel(dt);
       v17UpdateOceanLook(dt);
+      v20UpdateCompassLook(dt);
       /* Celestial sphere stays on the Hawaiʻi observer hub (alt/az frame). */
       skyGroup.position.copy(SPHERE_CENTER);
       weatherGroup.position.copy(SPHERE_CENTER);
@@ -8654,6 +8739,7 @@
       v10Frame();
       v19Update(dt);
       webgl.render(worldScene, camera);
+      cullCssPlatesBehindCamera();
       cssRenderer.render(cssScene, camera);
     }
 
@@ -11147,6 +11233,232 @@
         },
       },
     });
+
+    /* v20 · mobile compass + gyro camera follow.
+       iOS needs a tap before DeviceOrientationEvent / DeviceMotionEvent.
+       Android uses absolute orientation when the browser provides it.
+       Sensors that are missing or denied leave the normal drag look in place. */
+    const v20 = {
+      mobile: false,
+      listening: false,
+      hasTarget: false,
+      targetYaw: 0,
+      targetPitch: 0,
+      heading: null,
+      absolute: false,
+      relYaw0: 0,
+      lookYaw0: 0,
+      gyro: null,
+      lastOrientAt: 0,
+      lastGyroAt: 0,
+      tau: 0.15,
+      watch: 0,
+      orientEvent: 'deviceorientation',
+    };
+    const v20Btn = document.getElementById('v20-compass');
+    const _v20Q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2);
+    const _v20Zee = new THREE.Vector3(0, 0, 1);
+    const _v20Euler = new THREE.Euler();
+    const _v20Q = new THREE.Quaternion();
+    const _v20ScreenQ = new THREE.Quaternion();
+    const _v20Fwd = new THREE.Vector3();
+
+    function v20IsMobile() {
+      const ua = navigator.userAgent || '';
+      const iPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+      return iPadOS || /Android|iPhone|iPad|iPod/i.test(ua);
+    }
+    function v20ScreenAngle() {
+      const raw = (screen.orientation && typeof screen.orientation.angle === 'number')
+        ? screen.orientation.angle
+        : (window.orientation || 0);
+      return ((raw % 360) + 360) % 360;
+    }
+    function v20WrapPi(a) {
+      while (a > Math.PI) a -= Math.PI * 2;
+      while (a < -Math.PI) a += Math.PI * 2;
+      return a;
+    }
+    function v20DeviceQuaternion(alphaDeg, betaDeg, gammaDeg, screenDeg) {
+      const d = THREE.MathUtils.DEG2RAD;
+      _v20Euler.set(betaDeg * d, alphaDeg * d, -gammaDeg * d, 'YXZ');
+      _v20Q.setFromEuler(_v20Euler);
+      _v20Q.multiply(_v20Q1);
+      _v20ScreenQ.setFromAxisAngle(_v20Zee, -screenDeg * d);
+      _v20Q.multiply(_v20ScreenQ);
+      return _v20Q;
+    }
+    function v20LookFromQuaternion(q) {
+      _v20Fwd.set(0, 0, -1).applyQuaternion(q);
+      return {
+        yaw: Math.atan2(-_v20Fwd.x, -_v20Fwd.z),
+        pitch: -Math.asin(THREE.MathUtils.clamp(_v20Fwd.y, -1, 1)),
+      };
+    }
+    function v20HeadingFromEvent(e) {
+      if (typeof e.webkitCompassHeading === 'number' && Number.isFinite(e.webkitCompassHeading) && e.webkitCompassHeading >= 0) {
+        return { heading: e.webkitCompassHeading, absolute: true, ios: true };
+      }
+      if (e.alpha == null || !Number.isFinite(e.alpha)) return null;
+      if (e.absolute === true || e.type === 'deviceorientationabsolute') {
+        return { heading: (360 - e.alpha) % 360, absolute: true, ios: false };
+      }
+      return { heading: null, absolute: false, ios: false };
+    }
+    function v20OnOrientation(e) {
+      if (!compassFollowOn) return;
+      if (e.beta == null || e.gamma == null) return;
+      const screenDeg = v20ScreenAngle();
+      const info = v20HeadingFromEvent(e);
+      let alpha = e.alpha == null ? 0 : e.alpha;
+      /* iOS alpha is relative to the page start. Compass heading is clockwise from north;
+         the orientation alpha used by the camera conversion increases the other way. */
+      if (info && info.ios) alpha = (360 - info.heading - screenDeg + 360) % 360;
+      const lookNow = v20LookFromQuaternion(v20DeviceQuaternion(alpha, e.beta, e.gamma, screenDeg));
+      let yaw = lookNow.yaw;
+      if (info && info.absolute && !info.ios) {
+        /* Keep the tilt-derived pitch, and lock yaw to the absolute compass heading. */
+        yaw = -THREE.MathUtils.degToRad(info.heading + screenDeg);
+      } else if (!info || !info.absolute) {
+        if (!v20.hasTarget) {
+          v20.relYaw0 = yaw;
+          v20.lookYaw0 = look.yaw;
+        }
+        yaw = v20.lookYaw0 + v20WrapPi(yaw - v20.relYaw0);
+      }
+      v20.targetYaw = yaw;
+      v20.targetPitch = lookPitchClamp(lookNow.pitch);
+      v20.hasTarget = true;
+      v20.heading = info && info.heading != null ? info.heading : v20.heading;
+      v20.absolute = !!(info && info.absolute);
+      v20.lastOrientAt = performance.now();
+    }
+    function v20OnMotion(e) {
+      if (!compassFollowOn || !e.rotationRate) return;
+      const rr = e.rotationRate;
+      if (rr.alpha == null && rr.beta == null && rr.gamma == null) return;
+      v20.gyro = { alpha: rr.alpha || 0, beta: rr.beta || 0, gamma: rr.gamma || 0 };
+      v20.lastGyroAt = performance.now();
+    }
+    function v20ApplyGyro(dt) {
+      if (!v20.gyro || !v20.hasTarget) return;
+      if (performance.now() - v20.lastGyroAt > 240) return;
+      const screenDeg = v20ScreenAngle();
+      let yawRate = v20.gyro.alpha;
+      let pitchRate = v20.gyro.beta;
+      if (screenDeg === 90) { yawRate = v20.gyro.beta; pitchRate = -v20.gyro.gamma; }
+      else if (screenDeg === 270) { yawRate = -v20.gyro.beta; pitchRate = v20.gyro.gamma; }
+      else if (screenDeg === 180) { yawRate = -v20.gyro.alpha; pitchRate = -v20.gyro.beta; }
+      const d = THREE.MathUtils.DEG2RAD;
+      /* Turning the device right increases compass heading and decreases camera yaw. */
+      v20.targetYaw = v20WrapPi(v20.targetYaw - yawRate * d * dt);
+      v20.targetPitch = lookPitchClamp(v20.targetPitch - pitchRate * d * dt);
+    }
+    function v20UpdateCompassLook(dt) {
+      if (!compassFollowOn || !v20.hasTarget || realmTravel.active) return;
+      v20ApplyGyro(Math.min(dt, 0.05));
+      const a = 1 - Math.exp(-Math.max(dt, 0) / v20.tau);
+      look.yaw = v20WrapPi(look.yaw + v20WrapPi(v20.targetYaw - look.yaw) * a);
+      look.pitch += (v20.targetPitch - look.pitch) * a;
+      look.pitch = lookPitchClamp(look.pitch);
+      applyLookCamera();
+    }
+    function v20SetButton(on) {
+      if (!v20Btn) return;
+      v20Btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      v20Btn.setAttribute('aria-label', on ? 'Turn off compass camera follow' : 'Turn on compass camera follow');
+      v20Btn.title = on ? 'Compass camera on' : 'Compass camera';
+    }
+    function v20Stop(keepButton) {
+      compassFollowOn = false;
+      v20.hasTarget = false;
+      v20.gyro = null;
+      if (v20.watch) { clearTimeout(v20.watch); v20.watch = 0; }
+      if (v20.listening) {
+        window.removeEventListener(v20.orientEvent, v20OnOrientation, true);
+        window.removeEventListener('deviceorientation', v20OnOrientation, true);
+        window.removeEventListener('devicemotion', v20OnMotion, true);
+        v20.listening = false;
+      }
+      lookPress = null;
+      look.dragging = false;
+      document.body.classList.remove('look-dragging');
+      if (!keepButton) v20SetButton(false);
+    }
+    function v20StartListening() {
+      if (v20.listening) return;
+      v20.orientEvent = ('ondeviceorientationabsolute' in window) ? 'deviceorientationabsolute' : 'deviceorientation';
+      window.addEventListener(v20.orientEvent, v20OnOrientation, true);
+      if (v20.orientEvent !== 'deviceorientation') window.addEventListener('deviceorientation', v20OnOrientation, true);
+      window.addEventListener('devicemotion', v20OnMotion, true);
+      v20.listening = true;
+      v20.watch = setTimeout(() => {
+        v20.watch = 0;
+        if (compassFollowOn && !v20.hasTarget) v20Stop(false);
+      }, 4000);
+    }
+    function v20RequestPermission() {
+      let orientReq = Promise.resolve('granted');
+      let motionReq = Promise.resolve('granted');
+      try {
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          orientReq = DeviceOrientationEvent.requestPermission(true).catch(() => DeviceOrientationEvent.requestPermission());
+        }
+      } catch (err) {
+        orientReq = Promise.resolve('denied');
+      }
+      try {
+        if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+          motionReq = DeviceMotionEvent.requestPermission();
+        }
+      } catch (err) {
+        motionReq = Promise.resolve('denied');
+      }
+      return Promise.all([orientReq, motionReq]).then((pair) => pair[0] === 'granted' || pair[1] === 'granted');
+    }
+    function v20Enable() {
+      compassFollowOn = true;
+      v20.hasTarget = false;
+      v20.relYaw0 = 0;
+      v20.lookYaw0 = look.yaw;
+      v20SetButton(true);
+      v20StartListening();
+    }
+    if (v20Btn && v20IsMobile() && ('DeviceOrientationEvent' in window || 'DeviceMotionEvent' in window)) {
+      v20.mobile = true;
+      v20Btn.hidden = false;
+      v20Btn.classList.add('is-available');
+      v20Btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (compassFollowOn) { v20Stop(false); return; }
+        /* Permission prompts must start inside the tap, before any await. */
+        v20RequestPermission().then((ok) => {
+          if (!ok) { v20Stop(false); return; }
+          v20Enable();
+        }).catch(() => v20Stop(false));
+      });
+    }
+    window.addEventListener('pagehide', () => v20Stop(false));
+    if (window.__sky) {
+      window.__sky.compass = () => ({
+        mobile: v20.mobile,
+        on: compassFollowOn,
+        listening: v20.listening,
+        heading: v20.heading,
+        absolute: v20.absolute,
+        targetYaw: v20.targetYaw,
+        targetPitch: v20.targetPitch,
+        yaw: look.yaw,
+        pitch: look.pitch,
+        hasTarget: v20.hasTarget,
+      });
+      window.__sky.plateCull = () => plateEntries.map((e, i) => ({
+        i,
+        visible: e.cssObj.visible,
+        display: e.cssObj.element.style.display,
+      }));
+    }
 
     boot();
   </script>
