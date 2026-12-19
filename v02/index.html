@@ -11382,6 +11382,12 @@
     function v20YawFromHeading(headingDeg) {
       return -THREE.MathUtils.degToRad(headingDeg);
     }
+    function v20SceneHeadingFromCompass(compassDeg) {
+      /* The camera looks out the back of the phone. Compass heading is 180°
+         from that facing direction, so north on the device is south in the
+         uncorrected reading. Relative turn direction is unchanged. */
+      return v20WrapDeg(compassDeg + 180);
+    }
     /* W3C: earth X east, Y north, Z up. Device x right, y top, z out of the screen.
        R = Rz(alpha) Rx(beta) Ry(gamma). Camera looks out the back, device -z. */
     function v20QuatFromOrientation(alphaDeg, betaDeg, gammaDeg, out) {
@@ -11452,7 +11458,7 @@
       /* Absolute heading is taken from the back vector once the phone is raised.
          A flat phone points the back at the ground, so compass yaw is held. */
       if (rawAxes.backHoriz < 0.42) return;
-      const sample = v20WrapDeg(compassDeg);
+      const sample = v20SceneHeadingFromCompass(compassDeg);
       if (v20.compassFacing == null) {
         if (v20.compassPending == null || Math.abs(v20DeltaDeg(sample, v20.compassPending)) > 8) {
           v20.compassPending = sample;
