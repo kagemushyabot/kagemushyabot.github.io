@@ -8,7 +8,7 @@
        so a stale document would keep old heading code. Check a tiny build id and,
        only when it differs, reload once onto a versioned URL. Assets stay cacheable. */
     (function () {
-      var BUILD = '20261219-compass1';
+      var BUILD = '20261219-mobile1';
       window.V02_BUILD = BUILD;
       try {
         fetch('/v02/assets/build-id.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
@@ -401,6 +401,15 @@
     @media (max-width: 640px) {
       #sky-popup { left: 1rem !important; right: 1rem; bottom: 4.8rem; top: auto !important; width: auto; max-height: 52vh; }
     }
+    body.v22-mobile-sky #sky-popup {
+      left: 1rem !important; right: 1rem; bottom: 4.8rem; top: auto !important;
+      width: auto; max-height: min(52vh, 28rem);
+    }
+    body.v22-mobile-sky #sky-popup .sky-popup-close {
+      width: 2.6rem; height: 2.6rem; font-size: 1.55rem;
+    }
+    body.v22-mobile-sky #sky-popup.v7-top { top: calc(var(--v7-hdr, 3.25rem) + .6rem) !important; bottom: auto !important; }
+    body.v22-mobile-sky #sky-popup.v9-sheet-bottom { bottom: 4.8rem !important; top: auto !important; }
 
 
     /* v15 · ISS annotation card (same visual language as #sky-popup) */
@@ -1225,6 +1234,20 @@
         return (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || /Android|iPhone|iPad|iPod/i.test(ua);
       } catch (_) { return false; }
     })();
+    /* Phones and tablets: touch + coarse pointer, plus iPadOS which reports as Mac. Desktop mice stay excluded. */
+    const v22MobileSky = (() => {
+      try {
+        const ua = navigator.userAgent || '';
+        const touch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
+        const coarse = matchMedia('(pointer: coarse)').matches || matchMedia('(any-pointer: coarse)').matches;
+        const noHover = matchMedia('(hover: none)').matches;
+        const iPadOS = navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1;
+        const uaMobile = /Android|iPhone|iPad|iPod/i.test(ua);
+        if (iPadOS || uaMobile) return true;
+        return touch && coarse && noHover;
+      } catch (_) { return false; }
+    })();
+    if (v22MobileSky) document.body.classList.add('v22-mobile-sky');
     function createWorldRenderer() {
       const tries = v20MobileGpu
         ? [
@@ -1429,10 +1452,12 @@
     let lookPress = null;
     let compassFollowOn = false;
     let lookSwallowClick = 0;
+    let spacePinchLock = false;
     function lookPitchClamp(p) { return THREE.MathUtils.clamp(p, realmMode === 'space' ? -1.52 : -1.35, 1.35); }
     window.addEventListener('pointerdown', (e) => {
       if (lookPress) return;
       if (compassFollowOn) return;
+      if (spacePinchLock) return;
       if (!lookActive || realmTravel.active) return;
       if (e.pointerType === 'mouse' ? e.button !== 0 : !e.isPrimary) return;
       const t = e.target instanceof Element ? e.target : null;
@@ -1442,6 +1467,7 @@
     window.addEventListener('pointermove', (e) => {
       const lp = lookPress;
       if (!lp || e.pointerId !== lp.id) return;
+      if (spacePinchLock) return;
       if (!lp.moved) {
         if (Math.hypot(e.clientX - lp.x0, e.clientY - lp.y0) < LOOK_DRAG_PX) return;
         if (!lookActive || realmTravel.active) { lookPress = null; return; }
@@ -3416,6 +3442,7 @@
       starMags: null,
       named: {},
       starLabels: [],
+      conLabels: [],
       bodies: {},
       eph: null,
       ephAt: -1e9,
@@ -3733,6 +3760,11 @@
         const entry = { ...c, segs, lines, center: j2000Vec(c.ra, c.dec) };
         celestial.cons.push(entry);
         celestial.consById[c.id] = entry;
+        const label = makeTextSprite(c.name, { size: 26, worldH: 2.05, color: 'rgba(214,236,228,0.94)' });
+        label.position.copy(entry.center).multiplyScalar(CEL_R * 0.955);
+        label.visible = false;
+        celestialGroup.add(label);
+        celestial.conLabels.push({ id: c.id, spr: label, dir: entry.center.clone() });
       });
     }
 
@@ -5347,12 +5379,13 @@
     function buildConArt(c) {
       if (conArt.byId[c.id]) return conArt.byId[c.id];
       const L = conArtLayout(c);
-      const cv = drawConArtCanvas(c, L);
+      const artPx = v22MobileSky ? 256 : CON_ART_PX;
+      const cv = drawConArtCanvas(c, L, artPx);
       const tex = new THREE.CanvasTexture(cv);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = Math.min(8, webgl.capabilities.getMaxAnisotropy());
       /* Curved patch on the sphere: vertices placed at the gnomonic coordinates the canvas uses. */
-      const nSeg = L.half > 0.5 ? 48 : 32; /* dense enough that the flat facets track the gnomonic map (< ~2′ off) */
+      const nSeg = v22MobileSky ? 16 : (L.half > 0.5 ? 48 : 32); /* dense enough that the flat facets track the gnomonic map (< ~2′ off) */
       const geo = new THREE.PlaneGeometry(1, 1, nSeg, nSeg);
       const pa = geo.attributes.position;
       const v = new THREE.Vector3();
@@ -5377,8 +5410,76 @@
       return entry;
     }
 
+    function conArtOnScreen(c) {
+      const dW = celDirWorld(c.center, new THREE.Vector3());
+      if (celestial.space && earthBlocks(dW)) return false;
+      const p = screenOfDir(dW);
+      if (!p) return false;
+      return p.x > -80 && p.y > -80 && p.x < innerWidth + 80 && p.y < innerHeight + 80;
+    }
+    function updateMobileConArt(dt, inSpace) {
+      const focus = (!skyPopup.hidden && skyPopup.dataset.kind === 'constellation' && celestial.highlight) || celestial.highlight || null;
+      conArt.focus = focus;
+      let built = 0;
+      celestial.cons.forEach((c) => {
+        if (!inSpace || !conArtOnScreen(c)) return;
+        if (!conArt.byId[c.id] && built < 6) {
+          buildConArt(c);
+          built += 1;
+        }
+        if (conArt.byId[c.id]) conArt.byId[c.id].usedAt = performance.now();
+      });
+      const vis = inSpace ? 1 : 0;
+      const kk = 1 - Math.exp(-dt * (reduced ? 60 : 7));
+      Object.values(conArt.byId).forEach((e) => {
+        const c = celestial.consById[e.id];
+        const on = !!(inSpace && c && conArtOnScreen(c));
+        const tgt = on ? ((e.id === focus ? 0.9 : 0.58) * vis) : 0;
+        e.opacity += (tgt - e.opacity) * kk;
+        if (tgt === 0 && e.opacity < 0.002) e.opacity = 0;
+        e.mat.opacity = e.opacity;
+        e.mesh.visible = e.opacity > 0.002;
+      });
+      const ids = Object.keys(conArt.byId);
+      const cap = 36;
+      if (ids.length > cap) {
+        ids.map((id) => conArt.byId[id]).filter((e) => !e.mesh.visible && e.id !== focus)
+          .sort((a, b) => a.usedAt - b.usedAt).slice(0, ids.length - cap)
+          .forEach((e) => { celestialGroup.remove(e.mesh); e.mesh.geometry.dispose(); e.mat.dispose(); e.tex.dispose(); delete conArt.byId[e.id]; });
+      }
+    }
+    function updateConLabels(inSpace) {
+      if (!celestial.conLabels.length) return;
+      const show = v22MobileSky && inSpace;
+      const M = celestialGroup.matrix.elements;
+      celestial.conLabels.forEach((L) => {
+        let a = 0;
+        if (show) {
+          const d = L.dir;
+          _tmpV.set(
+            M[0] * d.x + M[4] * d.y + M[8] * d.z,
+            M[1] * d.x + M[5] * d.y + M[9] * d.z,
+            M[2] * d.x + M[6] * d.y + M[10] * d.z,
+          );
+          if (!earthBlocks(_tmpV)) {
+            _ndcA.copy(camera.position).addScaledVector(_tmpV, CEL_R).project(camera);
+            if (_ndcA.z < 1 && Math.abs(_ndcA.x) < 1.05 && Math.abs(_ndcA.y) < 1.05) {
+              a = celestial.highlight === L.id ? 0.98 : 0.82;
+            }
+          }
+        }
+        L.spr.material.opacity = a;
+        L.spr.visible = a > 0.02;
+      });
+    }
     /** Per-frame: fade the focused constellation's illustration in, everything else out. */
     function updateConArt(dt, inSpace) {
+      if (v22MobileSky && inSpace) {
+        updateMobileConArt(dt, inSpace);
+        updateConLabels(inSpace);
+        return;
+      }
+      updateConLabels(false);
       const cur = celestial.cur;
       const touchFocus = conArt.lastPointer !== 'mouse' ? celestial.highlight : null;
       /* v9 · the constellation whose detail popup is open stays illustrated (mouse + touch), no hover needed */
@@ -5549,7 +5650,7 @@
       const inSpace = celestial.space;
       const st = celestial.state;
       const tgt = inSpace
-        ? { limit: 6.5, starAlpha: 1, lineAlpha: 0.3, horizonFade: 0, sizeMul: 1.12 }
+        ? { limit: 6.5, starAlpha: 1, lineAlpha: v22MobileSky ? 0.62 : 0.3, horizonFade: 0, sizeMul: 1.12 }
         : { limit: st.limit, starAlpha: st.starAlpha, lineAlpha: st.lineAlpha, horizonFade: 1, sizeMul: 1 };
       const kk = 1 - Math.exp(-dt * 3.2);
       const cur = celestial.cur;
@@ -5754,13 +5855,26 @@
       }
       return { kind: 'body', kicker: slug === 'sun' ? 'Our star' : (slug === 'moon' ? 'Moon' : 'Planet'), title: b.info.name, sub: '', facts, desc: b.info.desc, conId: null };
     }
+    function observerAltAzOfLocal(local) {
+      const d = celDirWorld(local, new THREE.Vector3());
+      if (cityNavActive() && earthMesh) {
+        cityLocalFrame(camera.position, _cityLocalUp, _cityLocalNorth, _cityLocalEast, _cityLocalSouth);
+        const alt = Math.asin(THREE.MathUtils.clamp(d.dot(_cityLocalUp), -1, 1)) * THREE.MathUtils.RAD2DEG;
+        const az = (Math.atan2(d.dot(_cityLocalEast), d.dot(_cityLocalNorth)) * THREE.MathUtils.RAD2DEG + 360) % 360;
+        return { alt, az };
+      }
+      return altAzOfLocal(local);
+    }
     function constellationInfo(id) {
       const c = celestial.consById[id];
-      const aa = altAzOfLocal(c.center);
-      const facts = [['IAU code', c.id]];
+      const aa = observerAltAzOfLocal(c.center);
+      const obs = skyObserver();
+      const place = obs.name || HAWAII.name;
+      const facts = [['Official name', c.name], ['IAU code', c.id]];
       if (c.mainStars && c.mainStars.length) facts.push(['Main stars', c.mainStars.join(', ')]);
-      if (!celestial.space) facts.push(['Now from Honolulu', aa.alt > 0 ? `centre at alt ${fmtNum(aa.alt, 0)}° · ${compass(aa.az)}` : 'mostly below the horizon']);
-      return { kind: 'constellation', kicker: 'Constellation', title: c.name, sub: `${c.id} · ${c.segs.length} line segments · centre RA ${fmtNum(c.ra, 1)}h, Dec ${c.dec >= 0 ? '+' : '−'}${fmtNum(Math.abs(c.dec), 0)}°`, facts, desc: c.origin, conId: c.id };
+      facts.push(['Centre', `RA ${fmtNum(c.ra, 1)}h · Dec ${c.dec >= 0 ? '+' : '−'}${fmtNum(Math.abs(c.dec), 0)}°`]);
+      facts.push([`Now from ${place}`, aa.alt > 0 ? `centre at alt ${fmtNum(aa.alt, 0)}° · ${compass(aa.az)}` : 'mostly below the horizon']);
+      return { kind: 'constellation', kicker: 'Constellation', title: c.name, sub: `${c.name} · IAU ${c.id}`, facts, desc: c.origin, conId: c.id };
     }
 
     function pointSegDist(px, py, ax, ay, bx, by) {
@@ -5769,6 +5883,49 @@
       let t = l2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
       t = Math.max(0, Math.min(1, t));
       return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+    }
+
+    function pickMobileConstellation(clientX, clientY) {
+      let bestLabel = null;
+      celestial.conLabels.forEach((L) => {
+        if (!L.spr.visible) return;
+        const dW = celDirWorld(L.dir, new THREE.Vector3());
+        const p = screenOfDir(dW);
+        if (!p) return;
+        const dist = Math.hypot(p.x - clientX, p.y - clientY);
+        if (dist > 32) return;
+        if (!bestLabel || dist < bestLabel.dist) bestLabel = { id: L.id, dist };
+      });
+      if (bestLabel) return constellationInfo(bestLabel.id);
+      let bestCon = null;
+      const a = new THREE.Vector3(); const b = new THREE.Vector3();
+      celestial.cons.forEach((c) => {
+        c.segs.forEach(([la, lb]) => {
+          celDirWorld(la, a);
+          celDirWorld(lb, b);
+          const pa = screenOfDir(a);
+          if (!pa) return;
+          const pb = screenOfDir(b);
+          if (!pb) return;
+          const dist = pointSegDist(clientX, clientY, pa.x, pa.y, pb.x, pb.y);
+          if (dist > 16) return;
+          const mid = a.clone().add(b).normalize();
+          if (earthBlocks(mid)) return;
+          if (!bestCon || dist < bestCon.dist) bestCon = { id: c.id, dist };
+        });
+      });
+      if (bestCon) return constellationInfo(bestCon.id);
+      let bestArt = null;
+      Object.values(conArt.byId).forEach((e) => {
+        if (!e.mesh.visible || e.opacity < 0.08) return;
+        const rect = v7ConArtRect(e.id);
+        if (!rect) return;
+        if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+        const cx = (rect.left + rect.right) / 2; const cy = (rect.top + rect.bottom) / 2;
+        const dist = Math.hypot(clientX - cx, clientY - cy);
+        if (!bestArt || dist < bestArt.dist) bestArt = { id: e.id, dist };
+      });
+      return bestArt ? constellationInfo(bestArt.id) : null;
     }
 
     /** Strict priority: Sun/Moon/planets > named/bright stars > catalog stars > constellation lines. */
@@ -5791,6 +5948,11 @@
       });
       if (best) return best.info();
       if (!celestial.ready || cur.starAlpha < 0.06) return null;
+      /* Mobile SPACE keeps constellation figures on, so a tap on a name, line, or illustration opens that card before star picking. */
+      if (v22MobileSky && celestial.space) {
+        const conHit = pickMobileConstellation(clientX, clientY);
+        if (conHit) return conHit;
+      }
       /* 2 · named / bright stars, 3 · catalog stars */
       const dirs = celestial.starDirs;
       const mags = celestial.starMags;
@@ -5818,7 +5980,20 @@
       }
       if (bestNamed) return starInfo(bestNamed.i);
       if (bestCat) return starInfo(bestCat.i);
-      /* 4 · constellation lines */
+      /* 4 · constellation names, then lines and illustrations */
+      if (v22MobileSky && celestial.space) {
+        let bestLabel = null;
+        celestial.conLabels.forEach((L) => {
+          if (!L.spr.visible) return;
+          const dW = celDirWorld(L.dir, new THREE.Vector3());
+          const p = screenOfDir(dW);
+          if (!p) return;
+          const dist = Math.hypot(p.x - clientX, p.y - clientY);
+          if (dist > 28) return;
+          if (!bestLabel || dist < bestLabel.dist) bestLabel = { id: L.id, dist };
+        });
+        if (bestLabel) return constellationInfo(bestLabel.id);
+      }
       if (Math.max(cur.lineAlpha, celestial.space ? 0.3 : 0) < 0.04) return null;
       let bestCon = null;
       const a = new THREE.Vector3(); const b = new THREE.Vector3();
@@ -5840,7 +6015,21 @@
           if (!bestCon || dist < bestCon.dist) bestCon = { id: c.id, dist };
         });
       });
-      return bestCon ? constellationInfo(bestCon.id) : null;
+      if (bestCon) return constellationInfo(bestCon.id);
+      if (v22MobileSky && celestial.space) {
+        let bestArt = null;
+        Object.values(conArt.byId).forEach((e) => {
+          if (!e.mesh.visible || e.opacity < 0.08) return;
+          const rect = v7ConArtRect(e.id);
+          if (!rect) return;
+          if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+          const cx = (rect.left + rect.right) / 2; const cy = (rect.top + rect.bottom) / 2;
+          const dist = Math.hypot(clientX - cx, clientY - cy);
+          if (!bestArt || dist < bestArt.dist) bestArt = { id: e.id, dist };
+        });
+        if (bestArt) return constellationInfo(bestArt.id);
+      }
+      return null;
     }
 
     /* ── Popup + tooltip (safe DOM only) ─────────────────────────────── */
@@ -5898,7 +6087,7 @@
       skyPopup.hidden = false;
       skyPopup.classList.add('is-on');
       celestial.highlight = info.conId || null;
-      if (matchMedia('(max-width: 640px)').matches) {
+      if (v22MobileSky || matchMedia('(max-width: 640px)').matches) {
         skyPopup.style.left = '';
         skyPopup.style.top = '';
         return;
@@ -5932,6 +6121,7 @@
       const d = skyDown;
       skyDown = null;
       if (!d) return;
+      if (spacePinchLock || performance.now() < spacePinch.until) return;
       if (d.blocked) { hideSkyPopup(); return; }
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) return;
       if (realmTravel.active) return;
@@ -5950,8 +6140,8 @@
       }
       const info = pickSky(e.clientX, e.clientY);
       if (info) {
-        /* v6 touch: tapping the constellation that is already open closes it (popup + illustration). */
-        if (e.pointerType !== 'mouse' && info.kind === 'constellation' && !skyPopup.hidden && celestial.highlight === info.conId) {
+        /* Desktop touch can still close by tapping the same figure. Mobile keeps the card until close or empty sky. */
+        if (!v22MobileSky && e.pointerType !== 'mouse' && info.kind === 'constellation' && !skyPopup.hidden && celestial.highlight === info.conId) {
           hideSkyPopup();
           return;
         }
@@ -7901,9 +8091,52 @@
     ['mousedown', 'auxclick'].forEach((type) => window.addEventListener(type, (e) => {
       if (e.button === 1 && realmMode === 'space') e.preventDefault();
     }, true));
+    /* Mobile SPACE zoom: two-finger pinch changes FOV. Pinch together zooms in. */
+    const spacePinch = { pts: new Map(), active: false, startDist: 0, startFov: V7_FOV.base, until: 0 };
+    function spacePinchDist() {
+      const pts = Array.from(spacePinch.pts.values());
+      if (pts.length < 2) return 0;
+      return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    }
+    function spacePinchBlocked(e) {
+      const t = e.target instanceof Element ? e.target : null;
+      return !!(t && t.closest('#sky-popup, .pm, a, button, select, input, textarea, #v20-compass, #v21-city, .site-header, .hud-bottom'));
+    }
+    function spacePinchEnd(e) {
+      const wasPinch = spacePinch.active || spacePinchLock;
+      if (e && spacePinch.pts.has(e.pointerId)) spacePinch.pts.delete(e.pointerId);
+      if (spacePinch.pts.size < 2) spacePinch.active = false;
+      if (spacePinch.pts.size === 0) spacePinchLock = false;
+      if (wasPinch) spacePinch.until = performance.now() + 420;
+    }
+    window.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' || !v22MobileSky || !spaceFovActive() || spacePinchBlocked(e)) return;
+      spacePinch.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (spacePinch.pts.size < 2) return;
+      spacePinch.active = true;
+      spacePinchLock = true;
+      spacePinch.startDist = Math.max(24, spacePinchDist());
+      spacePinch.startFov = spaceFov.target;
+      lookPress = null;
+      look.dragging = false;
+      document.body.classList.remove('look-dragging');
+      if (e.cancelable) e.preventDefault();
+    }, true);
+    window.addEventListener('pointermove', (e) => {
+      if (!spacePinch.pts.has(e.pointerId)) return;
+      spacePinch.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (!spacePinch.active || spacePinch.pts.size < 2 || !spaceFovActive()) return;
+      const dist = spacePinchDist();
+      if (dist < 8 || spacePinch.startDist < 8) return;
+      /* Fingers together shorten the span and narrow the FOV. */
+      spaceFov.target = THREE.MathUtils.clamp(spacePinch.startFov * (dist / spacePinch.startDist), V7_FOV.min, V7_FOV.max);
+      if (e.cancelable) e.preventDefault();
+    }, true);
+    window.addEventListener('pointerup', spacePinchEnd, true);
+    window.addEventListener('pointercancel', spacePinchEnd, true);
     function v7UpdateSpaceFov(dt) {
       if (realmTravel.active) return; /* travel owns the FOV (it eases from the zoomed value back to 58°) */
-      if (realmMode !== 'space') { spaceFov.target = V7_FOV.base; spaceFov.drag = null; return; }
+      if (realmMode !== 'space') { spaceFov.target = V7_FOV.base; spaceFov.drag = null; spacePinch.pts.clear(); spacePinch.active = false; spacePinchLock = false; return; }
       const k = 1 - Math.exp(-dt * (reduced ? 60 : 7));
       const f = camera.fov + (spaceFov.target - camera.fov) * k;
       if (Math.abs(f - camera.fov) > 1e-4) {
@@ -8322,7 +8555,7 @@
     const cardPlace = { tip: null, popup: null };
     const cardMoved = { tip: null, popup: null }; /* side chosen the last time the card had to be moved (per open card) */
     function v7PlaceConCards() {
-      const mobile = matchMedia('(max-width: 640px)').matches;
+      const mobile = v22MobileSky || matchMedia('(max-width: 640px)').matches;
       /* popup (click / tap) follows celestial.highlight; tip (hover) follows celestial.hoverCon */
       const jobs = [
         { el: skyPopup, on: !skyPopup.hidden && skyPopup.dataset.kind === 'constellation', id: celestial.highlight, key: 'popup' },
@@ -12176,6 +12409,26 @@
       window.addEventListener('pagehide', () => v20Stop(false));
     }
     if (window.__sky) {
+      window.__sky.mobileSky = () => ({
+        on: v22MobileSky,
+        space: celestial.space,
+        lineAlpha: celestial.cur.lineAlpha,
+        arts: Object.values(conArt.byId).filter((e) => e.mesh.visible).map((e) => e.id),
+        labels: celestial.conLabels.filter((L) => L.spr.visible).map((L) => L.id),
+        popup: skyPopup.hidden ? null : { kind: skyPopup.dataset.kind, title: skyPopup.querySelector('.sky-popup-title').textContent },
+        fov: camera.fov,
+        fovTarget: spaceFov.target,
+        pinch: spacePinch.active,
+        compass: compassFollowOn,
+      });
+      window.__sky.conScreen = (id) => {
+        const c = celestial.consById[id];
+        if (!c) return null;
+        const dW = celDirWorld(c.center, new THREE.Vector3());
+        const p = screenOfDir(dW);
+        const label = celestial.conLabels.find((L) => L.id === id);
+        return { id, name: c.name, screen: p, visible: !!(label && label.spr.visible), art: !!(conArt.byId[id] && conArt.byId[id].mesh.visible) };
+      };
       window.__sky.cityNav = () => ({
         hold: cityNav.hold,
         follow: cityNav.follow,
