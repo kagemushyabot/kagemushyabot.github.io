@@ -7007,6 +7007,14 @@
     function issPixelScale(dist, px) {
       return dist * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / innerHeight * px;
     }
+    /* Independent ISS display sizes — hub screen vs Space 3D model. */
+    const ISS_HUB_PX_MOBILE = 26 * 2;
+    const ISS_HUB_PX_DESKTOP = 30 * 2;
+    const ISS_HUB_SIZE_MUL = 2;
+    const ISS_SPACE_PX = 34 * 3;
+    const ISS_SPACE_MODEL_PX_MOBILE = 30 * 3;
+    const ISS_SPACE_MODEL_PX_DESKTOP = 36 * 3;
+    const ISS_SPACE_SIZE_MUL = 3;
     function ensureIssScene() {
       if (ISS.hub) return;
       ISS.hub = buildIssModel();
@@ -7070,7 +7078,7 @@
         ISS.hub.quaternion.copy(camera.quaternion);
         ISS.hub.rotateX(Math.PI / 2 - 0.35);
         ISS.hub.rotateY(THREE.MathUtils.degToRad(st.honoluluAzDeg * 0.5));
-        ISS.hub.scale.setScalar(issPixelScale(R, matchMedia('(max-width: 640px)').matches ? 26 : 30));
+        ISS.hub.scale.setScalar(issPixelScale(R, matchMedia('(max-width: 640px)').matches ? ISS_HUB_PX_MOBILE : ISS_HUB_PX_DESKTOP));
         shade(ISS.hub, st.isSunlit);
       }
       /* ── orbit: real position over the globe (same frame as updateEarth) ── */
@@ -7088,7 +7096,7 @@
         _issBasis.makeBasis(_issX, _issY, _issZ);
         ISS.space.position.copy(ISS.world);
         ISS.space.quaternion.setFromRotationMatrix(_issBasis);
-        ISS.space.scale.setScalar(issPixelScale(ISS.world.distanceTo(camera.position), 34));
+        ISS.space.scale.setScalar(issPixelScale(ISS.world.distanceTo(camera.position), ISS_SPACE_PX));
         shade(ISS.space, st.isSunlit);
         const fade = earthMesh.material.uniforms.uFade.value;
         ISS.arc.material.uniforms.uA.value = 0.32 * fade;
@@ -7162,7 +7170,8 @@
       if (v.z > 1 || v.z < -1) return null;
       const r = view.getBoundingClientRect();
       const sx = r.left + (v.x + 1) * 0.5 * r.width; const sy = r.top + (1 - v.y) * 0.5 * r.height;
-      return Math.hypot(sx - clientX, sy - clientY) <= 26 ? issInfo() : null;
+      const hitR = (ISS.space && ISS.space.visible) ? 26 * ISS_SPACE_SIZE_MUL : 26 * ISS_HUB_SIZE_MUL;
+      return Math.hypot(sx - clientX, sy - clientY) <= hitR ? issInfo() : null;
     }
     function issScreen() {
       if (!ISS.state) return null;
@@ -8643,6 +8652,7 @@
       v7Frame(dt);
       v7FrameLate();
       v10Frame();
+      v19Update(dt);
       webgl.render(worldScene, camera);
       cssRenderer.render(cssScene, camera);
     }
@@ -9442,8 +9452,8 @@
       V15.marker.position.copy(V15.issWorld);
       const dist = V15.issWorld.distanceTo(camera.position);
       const mobile = matchMedia('(max-width: 640px)').matches;
-      const s = issPixelScale(dist, real ? (mobile ? 30 : 34) : (mobile ? 30 : 36));
-      V15.model.scale.setScalar(issPixelScale(dist, mobile ? 30 : 36));
+      const s = issPixelScale(dist, real ? ISS_SPACE_PX : (mobile ? ISS_SPACE_MODEL_PX_MOBILE : ISS_SPACE_MODEL_PX_DESKTOP));
+      V15.model.scale.setScalar(issPixelScale(dist, mobile ? ISS_SPACE_MODEL_PX_MOBILE : ISS_SPACE_MODEL_PX_DESKTOP));
       V15.beacon.scale.setScalar(s * (V15.hover === 'marker' ? 3.1 : 2.5));
       V15.beacon.material.opacity = (V15.hover === 'marker' ? 0.9 : 0.62) * fade;
       const pulse = reduced ? 1 : 1 + 0.07 * Math.sin(performance.now() / 520);
@@ -9465,7 +9475,7 @@
       if (!V15.active || !V15.built) return null;
       const touch = matchMedia('(pointer: coarse)').matches || matchMedia('(max-width: 640px)').matches;
       const ms = v15Screen(V15.issWorld);
-      if (ms.z < 1 && Math.hypot(ms.x - clientX, ms.y - clientY) <= (touch ? 30 : 24) && !v15OccludedByEarth(V15.issWorld)) return 'marker';
+      if (ms.z < 1 && Math.hypot(ms.x - clientX, ms.y - clientY) <= (touch ? 30 : 24) * ISS_SPACE_SIZE_MUL && !v15OccludedByEarth(V15.issWorld)) return 'marker';
       const r = view.getBoundingClientRect();
       _v15ptr.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
       _v15ray.setFromCamera(_v15ptr, camera);
@@ -9633,6 +9643,1511 @@
         };
       },
     });
+
+    /* ── v19 · Scheduled HST Fireworks & Dec 24 Santa Claus (Hub + Space) ──────────────────────────── */
+    const V19_HST_OFFSET_MS = -10 * 3600 * 1000;
+    const V19_FW_DURATION_S = 15 * 60;          /* 15 minutes */
+    const V19_SANTA_START_S = 18 * 3600;        /* Dec 24 18:00:00 HST */
+    const V19_SANTA_END_S   = 24 * 3600;        /* Dec 24 24:00:00 HST (ends at Dec 25 00:00:00 HST) */
+    const V19_SANTA_HUB_CYCLE_S    = 30;        /* 30 s per graceful East -> West sky pass */
+    const V19_SANTA_SPACE_PERIOD_S = 90;        /* 90 s per full orbit around Earth in SPACE */
+    const V19_SANTA_SPACE_R_RATIO  = 1.18;      /* cleanly outside Earth (1.0) and ISS (~1.064) */
+
+    function v19HstParts(date) {
+      const d = new Date(date.getTime() + V19_HST_OFFSET_MS);
+      const year = d.getUTCFullYear();
+      const month = d.getUTCMonth() + 1;
+      const day = d.getUTCDate();
+      const dow = d.getUTCDay();                /* 0=Sun .. 5=Fri .. 6=Sat */
+      const hour = d.getUTCHours();
+      const minute = d.getUTCMinutes();
+      const second = d.getUTCSeconds();
+      const msOfDay = ((hour * 3600 + minute * 60 + second) * 1000) + d.getUTCMilliseconds();
+      const secOfDay = msOfDay / 1000;
+      const key = year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+      return { year, month, day, dow, hour, minute, second, msOfDay, secOfDay, key };
+    }
+
+    /**
+     * Evaluate all v19 events for a given Date in HST (UTC-10).
+     * Precedence: On Jan 1 and Jul 4 (even if Friday), the annual special fireworks supersede
+     * the weekly Friday show so fireworks never run twice on the same date.
+     */
+    function v19EvaluateSchedule(date) {
+      const h = v19HstParts(date);
+      const isJan1 = h.month === 1 && h.day === 1;
+      const isJul4 = h.month === 7 && h.day === 4;
+      const isSpecialDate = isJan1 || isJul4;
+      const isDec24 = h.month === 12 && h.day === 24;
+
+      let fireworks = null;
+      if (isSpecialDate) {
+        const start = 20 * 3600;
+        const end = start + V19_FW_DURATION_S;
+        if (h.secOfDay >= start && h.secOfDay < end) {
+          fireworks = {
+            kind: isJan1 ? 'newyear' : 'july4',
+            special: true,
+            startSec: start,
+            endSec: end,
+            elapsedSec: h.secOfDay - start,
+            remainingSec: end - h.secOfDay,
+          };
+        }
+      } else if (h.dow === 5) {
+        const start = 19 * 3600 + 45 * 60;
+        const end = start + V19_FW_DURATION_S;
+        if (h.secOfDay >= start && h.secOfDay < end) {
+          fireworks = {
+            kind: 'friday',
+            special: false,
+            startSec: start,
+            endSec: end,
+            elapsedSec: h.secOfDay - start,
+            remainingSec: end - h.secOfDay,
+          };
+        }
+      }
+
+      let santa = null;
+      if (isDec24 && h.secOfDay >= V19_SANTA_START_S && h.secOfDay < V19_SANTA_END_S) {
+        santa = {
+          active: true,
+          startSec: V19_SANTA_START_S,
+          endSec: V19_SANTA_END_S,
+          elapsedSec: h.secOfDay - V19_SANTA_START_S,
+          remainingSec: V19_SANTA_END_S - h.secOfDay,
+        };
+      }
+
+      return { hst: h, fireworks, santa };
+    }
+
+    const V19 = {
+      built: false,
+      lastSkyMs: null,
+      /* Fireworks */
+      fwGroup: null,
+      fwMaxP: 2600,
+      fwPos: null, fwCol: null, fwSize: null, fwAlpha: null,
+      fwVel: null, fwAge: null, fwLife: null, fwDrag: null, fwGrav: null, fwTwinkle: null, fwSize0: null,
+      fwPoints: null, fwGeo: null, fwMat: null,
+      fwCursor: 0,
+      fwRockets: [],
+      fwFlashes: [],
+      fwLaunchCd: 0.15,
+      fwActiveKind: null,
+      fwBurstCount: 0,
+      fwActiveParticles: 0,
+      /* Santa */
+      santaGroup: null,
+      santaRig: null,
+      santaMats: [],
+      santaReinMat: null,
+      santaReindeer: [],
+      santaWaveArm: null,
+      santaRudolphGlow: null,
+      santaLanternGlow: null,
+      santaAura: null,
+      santaOpacity: 0,
+      santaMode: 'none',
+      santaWorld: new THREE.Vector3(),
+      santaOrbitGroup: null,
+      santaOrbitRing: null,
+      santaOrbitGlow: null,
+      santaOrbitBack: null,
+      santaOrbitP: new THREE.Vector3(),
+      santaOrbitQ: new THREE.Vector3(),
+      santaOrbitN: new THREE.Vector3(),
+      santaOrbitAngle: 0,
+      santaOrbitRadius: 0,
+      /* Santa stardust trail */
+      stMax: 240,
+      stPos: null, stCol: null, stSize: null, stAlpha: null,
+      stVel: null, stAge: null, stLife: null, stSize0: null,
+      stPoints: null, stGeo: null, stMat: null,
+      stCursor: 0,
+      stEmitAcc: 0,
+      stActiveCount: 0,
+      /* Reusable temp vectors */
+      _v1: new THREE.Vector3(),
+      _v2: new THREE.Vector3(),
+      _v3: new THREE.Vector3(),
+      _v4: new THREE.Vector3(),
+      _m1: new THREE.Matrix4(),
+      _c1: new THREE.Color(),
+    };
+
+    const V19_PALETTES = {
+      friday: [
+        [0xffd26a, 0xff9a3c],
+        [0xff5e78, 0xffb3c1],
+        [0x56e4ff, 0xa8f5ff],
+        [0x6cff9e, 0xd4ffdf],
+        [0xd874ff, 0xffb8ff],
+        [0xffb84d, 0xfff0b8],
+        [0x72b6ff, 0xe8f4ff],
+      ],
+      newyear: [
+        [0xffe07a, 0xfff7d6],   /* champagne gold */
+        [0xffc43d, 0xff7b29],   /* imperial gold-amber */
+        [0xff4268, 0xffd166],   /* festive crimson + gold */
+        [0xffffff, 0x9be7ff],   /* diamond sparkle */
+        [0xc47cff, 0xffe07a],   /* royal violet + gold */
+        [0x4df0ff, 0xfff4c2],   /* electric cyan + gold */
+      ],
+      july4: [
+        [0xff2438, 0xff6b78],   /* Independence crimson red */
+        [0xffffff, 0xdceeff],   /* starlight white */
+        [0x246bff, 0x70a8ff],   /* Liberty cobalt blue */
+        [0xff2438, 0xffffff],   /* red + white */
+        [0x246bff, 0xffffff],   /* blue + white */
+        [0xff2438, 0x246bff],   /* red + blue */
+      ],
+    };
+
+    function v19MakeParticleMat(pixelScale) {
+      const vs = [
+        'attribute vec3 aColor;',
+        'attribute float aSize;',
+        'attribute float aAlpha;',
+        'varying vec3 vColor;',
+        'varying float vAlpha;',
+        'uniform float uScale;',
+        'void main() {',
+        '  vColor = aColor;',
+        '  vAlpha = aAlpha;',
+        '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
+        '  gl_Position = projectionMatrix * mv;',
+        '  float dist = max(-mv.z, 1.0);',
+        '  gl_PointSize = clamp(aSize * uScale / dist, 1.5, 34.0);',
+        '}',
+      ].join('\n');
+      const fs = [
+        'varying vec3 vColor;',
+        'varying float vAlpha;',
+        'void main() {',
+        '  if (vAlpha <= 0.004) discard;',
+        '  vec2 p = gl_PointCoord * 2.0 - 1.0;',
+        '  float r2 = dot(p, p);',
+        '  if (r2 > 1.0) discard;',
+        '  float core = exp(-r2 * 9.5);',
+        '  float halo = exp(-r2 * 2.5) * 0.36;',
+        '  float a = (core + halo) * vAlpha;',
+        '  vec3 col = mix(vColor, vec3(1.0), core * 0.55);',
+        '  gl_FragColor = vec4(col, a);',
+        '}',
+      ].join('\n');
+      return new THREE.ShaderMaterial({
+        uniforms: { uScale: { value: pixelScale } },
+        vertexShader: vs,
+        fragmentShader: fs,
+        transparent: true,
+        depthWrite: false,
+        depthTest: true,
+        blending: THREE.AdditiveBlending,
+        fog: false,
+      });
+    }
+
+    function v19BuildFireworks() {
+      const mobile = matchMedia('(max-width: 640px)').matches;
+      const N = mobile ? 1600 : 2600;
+      V19.fwMaxP = N;
+      const g = new THREE.Group();
+      g.name = 'v19-fireworks';
+      g.visible = false;
+      worldScene.add(g);
+      V19.fwGroup = g;
+
+      V19.fwPos = new Float32Array(N * 3);
+      V19.fwCol = new Float32Array(N * 3);
+      V19.fwSize = new Float32Array(N);
+      V19.fwSize0 = new Float32Array(N);
+      V19.fwAlpha = new Float32Array(N);
+      V19.fwVel = new Float32Array(N * 3);
+      V19.fwAge = new Float32Array(N);
+      V19.fwLife = new Float32Array(N);
+      V19.fwDrag = new Float32Array(N);
+      V19.fwGrav = new Float32Array(N);
+      V19.fwTwinkle = new Float32Array(N);
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(V19.fwPos, 3));
+      geo.setAttribute('aColor', new THREE.BufferAttribute(V19.fwCol, 3));
+      geo.setAttribute('aSize', new THREE.BufferAttribute(V19.fwSize, 1));
+      geo.setAttribute('aAlpha', new THREE.BufferAttribute(V19.fwAlpha, 1));
+      const mat = v19MakeParticleMat(Math.min(devicePixelRatio || 1, 2) * 185);
+      const pts = new THREE.Points(geo, mat);
+      pts.frustumCulled = false;
+      pts.renderOrder = 12;
+      g.add(pts);
+      V19.fwGeo = geo;
+      V19.fwMat = mat;
+      V19.fwPoints = pts;
+
+      const flashTex = v14GlowTexture('rgba(255,255,245,0.98)', 'rgba(255,220,160,0.42)');
+      V19.fwFlashes = [];
+      for (let i = 0; i < 10; i += 1) {
+        const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: flashTex, transparent: true, opacity: 0,
+          blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false,
+        }));
+        sp.visible = false;
+        sp.renderOrder = 11;
+        g.add(sp);
+        V19.fwFlashes.push({ spr: sp, age: 0, life: 0.25, maxScale: 16 });
+      }
+    }
+
+    function v19SpawnFwParticle(x, y, z, vx, vy, vz, hex, size, life, drag, grav, twinkle) {
+      const i = V19.fwCursor;
+      V19.fwCursor = (i + 1) % V19.fwMaxP;
+      const i3 = i * 3;
+      V19.fwPos[i3] = x; V19.fwPos[i3 + 1] = y; V19.fwPos[i3 + 2] = z;
+      V19.fwVel[i3] = vx; V19.fwVel[i3 + 1] = vy; V19.fwVel[i3 + 2] = vz;
+      V19._c1.setHex(hex);
+      V19.fwCol[i3] = V19._c1.r; V19.fwCol[i3 + 1] = V19._c1.g; V19.fwCol[i3 + 2] = V19._c1.b;
+      V19.fwSize[i] = size;
+      V19.fwSize0[i] = size;
+      V19.fwAlpha[i] = 1.0;
+      V19.fwAge[i] = 0;
+      V19.fwLife[i] = life;
+      V19.fwDrag[i] = drag;
+      V19.fwGrav[i] = grav;
+      V19.fwTwinkle[i] = twinkle;
+    }
+
+    function v19TriggerFlash(x, y, z, hex, scale) {
+      let slot = V19.fwFlashes[0];
+      for (const f of V19.fwFlashes) {
+        if (!f.spr.visible) { slot = f; break; }
+        if (f.age > slot.age) slot = f;
+      }
+      slot.spr.position.set(x, y, z);
+      slot.spr.material.color.setHex(hex);
+      slot.spr.material.opacity = 0.85;
+      slot.spr.scale.setScalar(scale);
+      slot.spr.visible = true;
+      slot.age = 0;
+      slot.life = 0.28;
+      slot.maxScale = scale;
+    }
+
+    /* ── v19b · screen-space placement that avoids the DOM overlays (gallery plates, Demo Reel,
+       weather card, header, SPACE button). Those overlays sit above the WebGL canvas, so anything
+       drawn on the canvas behind them is hidden. Placement is computed in view space relative to the
+       CURRENT camera, then stored in world space, so it stays correct if the user has looked around. */
+    const V19B_DEPTH = 64;
+    const V19B = {
+      occT: -1e9, occ: [], occKey: '',
+      view: null,
+      corners: [
+        [-1.15, -0.55, -3.15], [1.15, -0.55, -3.15], [-1.15, 2.15, -3.15], [1.15, 2.15, -3.15],
+        [-1.15, -0.55, 4.35], [1.15, -0.55, 4.35], [-1.15, 2.15, 4.35], [1.15, 2.15, 4.35],
+        [-0.7, 2.75, 3.3], [0.7, 2.75, 3.3],
+      ],
+      cv: new THREE.Vector3(),
+      bursts: [],
+    };
+
+    function v19bView() {
+      if (!V19B.view) {
+        const d = new THREE.Vector3(), r = new THREE.Vector3(), u = new THREE.Vector3();
+        V19B.view = { d, r, u };
+      }
+      const V = V19B.view;
+      camera.updateMatrixWorld();
+      V.d.set(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+      V.r.set(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
+      V.u.set(0, 1, 0).applyQuaternion(camera.quaternion).normalize();
+      return V;
+    }
+
+    /** Screen px -> world point at view depth `depth` along the camera forward axis. */
+    function v19bScreenToWorld(sx, sy, depth, out) {
+      const V = v19bView();
+      const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
+      const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+      const tanH = tanV * camera.aspect;
+      const nx = (sx / w) * 2 - 1;
+      const ny = 1 - (sy / h) * 2;
+      out.copy(camera.position)
+        .addScaledVector(V.d, depth)
+        .addScaledVector(V.r, nx * tanH * depth)
+        .addScaledVector(V.u, ny * tanV * depth);
+      return out;
+    }
+
+    function v19bPxPerUnit(depth) {
+      const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+      return (Math.max(1, innerHeight) * 0.5) / (depth * tanV);
+    }
+
+    function v19bWorldToScreen(p) {
+      const s = v15Screen(p);
+      return s;
+    }
+
+    function v19bCollectOccluders() {
+      const now = performance.now();
+      if (now - V19B.occT < 220) return V19B.occ;
+      V19B.occT = now;
+      const w = innerWidth, h = innerHeight;
+      const rects = [];
+      const addEl = (el, pad) => {
+        if (!el) return;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) < 0.05) return;
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return;
+        if (r.right <= 0 || r.left >= w || r.bottom <= 0 || r.top >= h) return;
+        if (r.width > w * 1.6 || r.height > h * 1.6) return;
+        rects.push({ l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad });
+      };
+      const hiddenGallery = document.body.classList.contains('v7-gallery-hidden');
+      for (const el of document.querySelectorAll('.rack-tile-host')) {
+        if (hiddenGallery && !el.classList.contains('rack-reel-host')) continue;
+        /* Skip plates on the far side of the gallery cylinder: they face away (mirrored) and are
+           covered by the near plates, but still report rectangles that overlap the open sky. */
+        const tf = getComputedStyle(el).transform;
+        if (tf && tf.startsWith('matrix3d')) {
+          const n = tf.slice(tf.indexOf('(') + 1, -1).split(',').map(Number);
+          if (n.length === 16 && n[10] <= 0.0005) continue;
+        }
+        addEl(el, 6);
+      }
+      addEl(document.getElementById('wx-box'), 6);
+      addEl(document.querySelector('.site-header'), 0);
+      addEl(document.getElementById('v12-space-dock'), 4);
+      for (const el of document.querySelectorAll('.realm-portal')) addEl(el, 4);
+      addEl(document.querySelector('.hud-bottom'), 0);
+      /* v19b: 3D hub objects are rendered into the same scene as the 3D gallery plates, so a
+         gallery plate hides them only where the plate is actually in front (depth). DOM overlays
+         (weather card, header, buttons, bottom HUD) always cover the canvas. */
+      const plates = [];
+      for (const el of document.querySelectorAll('.rack-tile-host')) {
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        let op = 1, n = el;
+        while (n && n !== document.body) { op *= Number(getComputedStyle(n).opacity); n = n.parentElement; }
+        if (op < 0.05) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) continue;
+        if (r.right <= 0 || r.left >= w || r.bottom <= 0 || r.top >= h) continue;
+        plates.push({ l: r.left - 4, t: r.top - 4, r: r.right + 4, b: r.bottom + 4, el });
+      }
+      V19B.plates = plates;
+      V19B.occ = rects;
+      return rects;
+    }
+
+    /** Signed clearance of a screen rect to the nearest occluder (<0 means overlap depth). */
+    function v19bRectClearance(l, t, r, b, occ) {
+      let best = Infinity;
+      for (const o of occ) {
+        const dx = Math.max(o.l - r, l - o.r);
+        const dy = Math.max(o.t - b, t - o.b);
+        const sep = (dx >= 0 || dy >= 0) ? Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) : Math.max(dx, dy);
+        if (sep < best) best = sep;
+      }
+      return best;
+    }
+
+    function v19bCircleClearance(cx, cy, rad, occ) {
+      let best = Infinity;
+      for (const o of occ) {
+        const qx = THREE.MathUtils.clamp(cx, o.l, o.r);
+        const qy = THREE.MathUtils.clamp(cy, o.t, o.b);
+        const inside = cx >= o.l && cx <= o.r && cy >= o.t && cy <= o.b;
+        let d;
+        if (inside) d = -Math.min(cx - o.l, o.r - cx, cy - o.t, o.b - cy) - 1;
+        else d = Math.hypot(cx - qx, cy - qy);
+        if (d < best) best = d;
+      }
+      return best - rad;
+    }
+
+    /** Pick a burst centre + radius (screen px) in open sky not covered by DOM overlays. */
+    const V19B_SANTA_LEN = 7.5;          /* local z extent of reindeer nose .. sleigh back */
+    const V19B_SANTA_ZC = 0.6;           /* bbox centre offset along local z */
+    const V19B_SANTA_HW = 1.15;          /* half width */
+    const V19B_SANTA_Y0 = -0.55, V19B_SANTA_Y1 = 2.75;
+
+    const V19_SANTA_HUB_SIZE_MUL = 0.5;          /* hub flight only; Space Santa unchanged */
+    const V19B_SANTA_EDGE_DEPTH_MUL = 2.2;       /* farther at the screen edges → smaller on screen */
+
+    /** Hub Santa lane: high sky, half size, full right→left crossing off both edges. */
+    function v19bPickSantaLane(mobile) {
+      const w = innerWidth, h = innerHeight;
+      const occ = v19bCollectOccluders();
+      const headerEl = document.querySelector('.site-header');
+      const top = (headerEl ? headerEl.getBoundingClientRect().bottom : 0) + 6;
+      const prevMax = mobile ? w * 0.46 : Math.min(w * 0.30, h * 0.46);
+      const len = prevMax * V19_SANTA_HUB_SIZE_MUL;
+      const k = len / V19B_SANTA_LEN;
+      const up = V19B_SANTA_Y1 * k + 4;
+      const dn = -V19B_SANTA_Y0 * k + 4;
+      const halfLen = len * 0.5 + Math.abs(V19B_SANTA_ZC) * k;
+      /* Higher band than the old mid-sky lane: just under the header, above the ocean / main plates.
+         Desktop SPACE sits at top-centre, so start the lane below that button when it is docked. */
+      let cyMin = top + up;
+      if (!mobile) {
+        const spaceEl = document.getElementById('v12-space-dock');
+        const sr = spaceEl ? spaceEl.getBoundingClientRect() : null;
+        if (sr && sr.height > 8) cyMin = Math.max(cyMin, sr.bottom + up + 2);
+      }
+      const cyMax = Math.max(cyMin + 2, Math.min(h * (mobile ? 0.26 : 0.32), cyMin + h * 0.08));
+      let bestCy = cyMin;
+      let bestScore = -Infinity;
+      for (let cy = cyMin; cy <= cyMax; cy += 3) {
+        let worst = Infinity;
+        for (let cx = 6; cx <= w - 6; cx += Math.max(8, w * 0.04)) {
+          const c = v19bRectClearance(cx - halfLen, cy - up, cx + halfLen, cy + dn, occ);
+          if (c < worst) worst = c;
+        }
+        /* Prefer a clear strip, then the higher lane. */
+        const score = worst * 3.0 - cy * 0.28;
+        if (score > bestScore) { bestScore = score; bestCy = cy; }
+      }
+      const shift = V19B_SANTA_ZC * k;
+      /* Start fully off the right edge; finish fully off the left edge. No mid-screen turn. */
+      const startOrigin = w + halfLen + 10 + shift;
+      const endOrigin = -halfLen - 10 + shift;
+      return {
+        lenPx: len,
+        cy: bestCy,
+        x0: startOrigin,
+        x1: endOrigin,
+        bobPx: Math.min(3, len * 0.018),
+        cross: true,
+        info: {
+          len: +len.toFixed(1),
+          cy: +bestCy.toFixed(1),
+          a: +endOrigin.toFixed(1),
+          b: +startOrigin.toFixed(1),
+          cross: true,
+        },
+      };
+    }
+
+    function v19bPickBurstSpot(kind, sizeScale) {
+      const w = innerWidth, h = innerHeight;
+      const mobile = w <= 640;
+      const special = kind === 'newyear' || kind === 'july4';
+      const occ = v19bCollectOccluders();
+      const headerB = (() => { const e = document.querySelector('.site-header'); return e ? e.getBoundingClientRect().bottom : 0; })();
+      const top = headerB + 6;
+      const bottom = h * (mobile ? 0.66 : 0.64);
+      const margin = mobile ? 8 : 14;
+      const base = Math.min(w, h);
+      const want = base * (special ? 0.16 : 0.15) * (0.82 + 0.36 * (sizeScale - 0.85) / 0.6);
+      const minR = base * (mobile ? 0.07 : 0.06);
+      const maxR = base * (special ? 0.18 : 0.165);
+      const cols = mobile ? 9 : 18, rows = mobile ? 12 : 10;
+      /* Bursts are 3D shells: particles flying toward the camera project larger than the nominal
+         radius, and point sprites add their own size, so keep ~1.3x the nominal radius clear of
+         occluders (gallery plates, weather card) to stop bursts slipping behind the plates. */
+      const extK = 1.32;
+      const cands = [];
+      for (let j = 0; j < rows; j += 1) {
+        for (let i = 0; i < cols; i += 1) {
+          const cx = margin + (w - margin * 2) * ((i + 0.5) / cols) + (Math.random() - 0.5) * (w / cols) * 0.6;
+          const cy = top + (bottom - top) * ((j + 0.5) / rows) + (Math.random() - 0.5) * ((bottom - top) / rows) * 0.6;
+          const edge = Math.min(cx - margin, w - margin - cx, cy - top, bottom - cy);
+          const clear = Math.min(edge, v19bCircleClearance(cx, cy, 0, occ));
+          const r = Math.min(want, maxR, clear / extK);
+          if (r < minR) continue;
+          cands.push({ cx, cy, r, clear });
+        }
+      }
+      if (!cands.length) {
+        /* Fallback: centre of the largest open area found by coarse scan, small radius. */
+        let best = null;
+        for (let j = 0; j < 24; j += 1) for (let i = 0; i < 24; i += 1) {
+          const cx = (w * (i + 0.5)) / 24, cy = top + ((bottom - top) * (j + 0.5)) / 24;
+          const edge = Math.min(cx - 4, w - 4 - cx, cy - top, bottom - cy);
+          const clear = Math.min(edge, v19bCircleClearance(cx, cy, 0, occ));
+          if (!best || clear > best.clear) best = { cx, cy, clear };
+        }
+        return { cx: best.cx, cy: best.cy, r: Math.max(14, Math.min(want, best.clear / extK)), clear: best.clear };
+      }
+      /* Prefer larger bursts, spread away from bursts that are still alive, and some randomness. */
+      const now = performance.now();
+      V19B.bursts = V19B.bursts.filter((b) => now - b.t < 3600);
+      let best = null, bestScore = -Infinity;
+      for (const c of cands) {
+        let sep = Infinity;
+        for (const b of V19B.bursts) sep = Math.min(sep, Math.hypot(c.cx - b.cx, c.cy - b.cy) - b.r * 0.6);
+        const sepScore = Math.min(sep, base * 0.35) / (base * 0.35);
+        const sizeScore = c.r / maxR;
+        const score = sizeScore * 1.6 + sepScore * 0.9 + Math.random() * 0.55;
+        if (score > bestScore) { bestScore = score; best = c; }
+      }
+      V19B.bursts.push({ cx: best.cx, cy: best.cy, r: best.r, t: now });
+      return best;
+    }
+
+    function v19LaunchRocket(kind) {
+      const special = kind === 'newyear' || kind === 'july4';
+      const palList = V19_PALETTES[kind] || V19_PALETTES.friday;
+      const pal = palList[Math.floor(Math.random() * palList.length)];
+      const styles = kind === 'newyear'
+        ? ['double', 'willow', 'chrysanthemum', 'ring', 'palm', 'double']
+        : kind === 'july4'
+          ? ['double', 'ring', 'chrysanthemum', 'peony', 'double', 'palm']
+          : ['chrysanthemum', 'peony', 'willow', 'ring', 'palm'];
+      const style = styles[Math.floor(Math.random() * styles.length)];
+      const sizeScale = (special ? 1.15 : 0.88) + Math.random() * (special ? 0.45 : 0.35);
+      const spot = v19bPickBurstSpot(kind, sizeScale);
+      const depth = V19B_DEPTH;
+      const target = v19bScreenToWorld(spot.cx, spot.cy, depth, new THREE.Vector3()).sub(SPHERE_CENTER);
+      /* Rise from lower in the sky (just under the burst) so the trail reads as a launch. */
+      const riseFrom = v19bScreenToWorld(spot.cx + (Math.random() - 0.5) * 10, spot.cy + spot.r * 2.2 + innerHeight * 0.12, depth, V19._v4).sub(SPHERE_CENTER);
+      const flightTime = 0.72 + Math.random() * 0.42;
+      const worldR = spot.r / v19bPxPerUnit(depth);
+      (V19B.log = V19B.log || []).push({ spot: { cx: +spot.cx.toFixed(1), cy: +spot.cy.toFixed(1), r: +spot.r.toFixed(1), clear: spot.clear == null ? null : +spot.clear.toFixed(1) }, worldR: +worldR.toFixed(2), ppu: +v19bPxPerUnit(depth).toFixed(2), target: target.toArray().map((v) => +v.toFixed(2)), t: performance.now() });
+      V19.fwRockets.push({
+        x: riseFrom.x, y: riseFrom.y, z: riseFrom.z,
+        sx: riseFrom.x, sy: riseFrom.y, sz: riseFrom.z,
+        tx: target.x, ty: target.y, tz: target.z,
+        age: 0, dur: flightTime,
+        kind, pal, style, sizeScale,
+        worldR,
+        screen: { cx: spot.cx, cy: spot.cy, r: spot.r },
+        trailAcc: 0,
+      });
+    }
+
+    function v19LaunchRocketLegacy(kind) {
+      const mobile = matchMedia('(max-width: 640px)').matches;
+      const special = kind === 'newyear' || kind === 'july4';
+      const wide = Math.random() < 0.2;
+      const azSpread = mobile ? (wide ? 0.82 : 0.40) : (wide ? 1.40 : 0.78);
+      const az = (Math.random() * 2 - 1) * azSpread;
+      const dist = 66 + Math.random() * 26;
+      const tx = Math.sin(az) * dist;
+      const tz = -Math.cos(az) * dist;
+      const ty = (special ? 20 : 17) + Math.random() * (special ? 20 : 16);
+      const startY = -3.5;
+      const flightTime = 0.72 + Math.random() * 0.42;
+      const palList = V19_PALETTES[kind] || V19_PALETTES.friday;
+      const pal = palList[Math.floor(Math.random() * palList.length)];
+      const styles = kind === 'newyear'
+        ? ['double', 'willow', 'chrysanthemum', 'ring', 'palm', 'double']
+        : kind === 'july4'
+          ? ['double', 'ring', 'chrysanthemum', 'peony', 'double', 'palm']
+          : ['chrysanthemum', 'peony', 'willow', 'ring', 'palm'];
+      const style = styles[Math.floor(Math.random() * styles.length)];
+      const sizeScale = (special ? 1.15 : 0.88) + Math.random() * (special ? 0.45 : 0.35);
+
+      V19.fwRockets.push({
+        x: tx * 0.96, y: startY, z: tz * 0.96,
+        sx: tx * 0.96, sy: startY, sz: tz * 0.96,
+        tx, ty, tz,
+        age: 0, dur: flightTime,
+        kind, pal, style, sizeScale,
+        trailAcc: 0,
+      });
+    }
+
+    function v19ExplodeRocket(r) {
+      const mobile = matchMedia('(max-width: 640px)').matches;
+      const special = r.kind === 'newyear' || r.kind === 'july4';
+      const baseCount = Math.round((special ? 170 : 140) * (mobile ? 0.72 : 1.0));
+      const styleK = { ring: 0.80, double: 0.86, willow: 0.66, palm: 0.86, peony: 0.84, chrysanthemum: 0.80 }[r.style] || 0.82;
+      const speedBase = r.worldR ? (r.worldR / styleK) : (special ? 15.5 : 12.2) * r.sizeScale;
+      const psz = r.worldR ? THREE.MathUtils.clamp(r.worldR / 2.7, 1.2, 2.8) * (innerWidth <= 640 ? 0.85 : 1) : 1.0;
+      const cA = r.pal[0];
+      const cB = r.pal[1];
+      const cC = r.kind === 'july4' ? 0xffffff : (r.kind === 'newyear' ? 0xffe07a : cB);
+
+      v19TriggerFlash(r.tx, r.ty, r.tz, cA, r.worldR ? r.worldR * 1.1 : 12 * r.sizeScale);
+      V19.fwBurstCount += 1;
+
+      if (r.style === 'ring') {
+        const tiltX = (Math.random() - 0.5) * 1.1;
+        const tiltZ = (Math.random() - 0.5) * 1.1;
+        const eul = new THREE.Euler(tiltX, Math.random() * Math.PI, tiltZ);
+        const count = Math.round(baseCount * 0.85);
+        for (let i = 0; i < count; i += 1) {
+          const ang = (i / count) * Math.PI * 2;
+          V19._v1.set(Math.cos(ang), Math.sin(ang) * 0.25, Math.sin(ang)).applyEuler(eul).normalize();
+          const sp = speedBase * (0.94 + Math.random() * 0.12);
+          const col = (i % 2 === 0) ? cA : cB;
+          v19SpawnFwParticle(r.tx, r.ty, r.tz, V19._v1.x * sp, V19._v1.y * sp, V19._v1.z * sp,
+            col, (3.8 * r.sizeScale) * psz, 2.0 + Math.random() * 0.6, 1.35, 3.6, 1.0);
+        }
+        if (special) {
+          const coreN = Math.round(count * 0.45);
+          for (let i = 0; i < coreN; i += 1) {
+            const u = Math.random() * 2 - 1;
+            const phi = Math.random() * Math.PI * 2;
+            const sr = Math.sqrt(1 - u * u);
+            const sp = speedBase * (0.38 + Math.random() * 0.22);
+            v19SpawnFwParticle(r.tx, r.ty, r.tz, sr * Math.cos(phi) * sp, u * sp, sr * Math.sin(phi) * sp,
+              cC, (3.2 * r.sizeScale) * psz, 1.7 + Math.random() * 0.4, 1.5, 3.2, 2.0);
+          }
+        }
+        return;
+      }
+
+      if (r.style === 'double') {
+        const outerN = Math.round(baseCount * 0.72);
+        const innerN = Math.round(baseCount * 0.48);
+        const outerCol = r.kind === 'july4' ? 0xff2438 : cA;
+        const midCol = r.kind === 'july4' ? 0xffffff : cC;
+        const innerCol = r.kind === 'july4' ? 0x246bff : cB;
+        for (let i = 0; i < outerN; i += 1) {
+          const u = Math.random() * 2 - 1;
+          const phi = Math.random() * Math.PI * 2;
+          const sr = Math.sqrt(1 - u * u);
+          const sp = speedBase * (0.95 + Math.random() * 0.16);
+          const col = (r.kind === 'july4' && i % 3 === 0) ? midCol : outerCol;
+          v19SpawnFwParticle(r.tx, r.ty, r.tz, sr * Math.cos(phi) * sp, u * sp, sr * Math.sin(phi) * sp,
+            col, (4.1 * r.sizeScale) * psz, 2.2 + Math.random() * 0.6, 1.25, 3.9, 1.5);
+        }
+        for (let i = 0; i < innerN; i += 1) {
+          const u = Math.random() * 2 - 1;
+          const phi = Math.random() * Math.PI * 2;
+          const sr = Math.sqrt(1 - u * u);
+          const sp = speedBase * (0.48 + Math.random() * 0.14);
+          v19SpawnFwParticle(r.tx, r.ty, r.tz, sr * Math.cos(phi) * sp, u * sp, sr * Math.sin(phi) * sp,
+            innerCol, (3.5 * r.sizeScale) * psz, 1.9 + Math.random() * 0.5, 1.35, 3.2, 2.2);
+        }
+        return;
+      }
+
+      if (r.style === 'willow') {
+        const col = r.kind === 'july4' ? 0xffffff : 0xffe28a;
+        const col2 = r.kind === 'july4' ? 0x70a8ff : 0xffb347;
+        for (let i = 0; i < baseCount; i += 1) {
+          const u = Math.random() * 2 - 1;
+          const phi = Math.random() * Math.PI * 2;
+          const sr = Math.sqrt(1 - u * u);
+          const sp = speedBase * (0.55 + Math.random() * 0.55);
+          v19SpawnFwParticle(r.tx, r.ty, r.tz, sr * Math.cos(phi) * sp, u * sp + 2.0, sr * Math.sin(phi) * sp,
+            i % 3 === 0 ? col2 : col, (3.4 * r.sizeScale) * psz, 2.8 + Math.random() * 0.8, 1.65, 5.2, 2.4);
+        }
+        return;
+      }
+
+      if (r.style === 'palm') {
+        const fronds = special ? 14 : 10;
+        const perFrond = Math.max(5, Math.floor(baseCount / fronds));
+        for (let f = 0; f < fronds; f += 1) {
+          const u = (Math.random() * 1.4) - 0.55;
+          const phi = (f / fronds) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+          const sr = Math.sqrt(Math.max(0.05, 1 - u * u));
+          const dx = sr * Math.cos(phi), dy = u, dz = sr * Math.sin(phi);
+          const col = f % 2 === 0 ? cA : cB;
+          for (let k = 0; k < perFrond; k += 1) {
+            const frac = 0.45 + (k / perFrond) * 0.65;
+            const sp = speedBase * frac;
+            v19SpawnFwParticle(r.tx, r.ty, r.tz, dx * sp, dy * sp, dz * sp,
+              col, ((2.6 + frac * 1.9) * r.sizeScale) * psz, 2.1 + frac * 0.45, 1.3, 4.4, 1.2);
+          }
+        }
+        return;
+      }
+
+      const isPeony = r.style === 'peony';
+      for (let i = 0; i < baseCount; i += 1) {
+        const u = Math.random() * 2 - 1;
+        const phi = Math.random() * Math.PI * 2;
+        const sr = Math.sqrt(1 - u * u);
+        const sp = speedBase * (isPeony ? (0.8 + Math.random() * 0.25) : (0.65 + Math.random() * 0.45));
+        const col = (i % 3 === 0) ? cB : cA;
+        v19SpawnFwParticle(r.tx, r.ty, r.tz, sr * Math.cos(phi) * sp, u * sp, sr * Math.sin(phi) * sp,
+          col, ((isPeony ? 4.0 : 3.6) * r.sizeScale) * psz, 2.0 + Math.random() * 0.7, 1.25, 3.8, isPeony ? 0.8 : 1.8);
+      }
+    }
+
+    function v19ClearFireworks() {
+      V19.fwRockets.length = 0;
+      V19.fwLife.fill(0);
+      V19.fwAlpha.fill(0);
+      for (const f of V19.fwFlashes) { f.spr.visible = false; f.spr.material.opacity = 0; }
+      if (V19.fwGeo) V19.fwGeo.attributes.aAlpha.needsUpdate = true;
+      V19.fwActiveParticles = 0;
+      if (V19.fwGroup) V19.fwGroup.visible = false;
+    }
+
+    function v19UpdateFireworks(dt, fwEvent, inHub, bigJump) {
+      if (bigJump && (!fwEvent || !inHub || V19.fwActiveKind !== fwEvent.kind)) {
+        v19ClearFireworks();
+        V19.fwActiveKind = null;
+        return;
+      }
+      if (!inHub) {
+        V19.fwGroup.visible = false;
+        return;
+      }
+      V19.fwGroup.position.copy(SPHERE_CENTER);
+
+      if (fwEvent) {
+        const prevKind = V19.fwActiveKind;
+        V19.fwActiveKind = fwEvent.kind;
+        if (prevKind !== fwEvent.kind || bigJump) {
+          V19.fwLaunchCd = 0.04;
+        }
+        V19.fwLaunchCd -= dt;
+        if (V19.fwLaunchCd <= 0) {
+          const special = fwEvent.kind === 'newyear' || fwEvent.kind === 'july4';
+          const narrow = innerWidth <= 640;
+          const salvo = special
+            ? (narrow ? (Math.random() < 0.5 ? 2 : 1) : (Math.random() < 0.45 ? 3 : 2))
+            : (narrow ? 1 : (Math.random() < 0.4 ? 2 : 1));
+          for (let k = 0; k < salvo; k += 1) v19LaunchRocket(fwEvent.kind);
+          V19.fwLaunchCd = special ? (0.5 + Math.random() * 0.45) : (0.62 + Math.random() * 0.5);
+        }
+      } else {
+        V19.fwActiveKind = null;
+      }
+
+      for (let i = V19.fwRockets.length - 1; i >= 0; i -= 1) {
+        const r = V19.fwRockets[i];
+        r.age += dt;
+        const p = Math.min(1, r.age / r.dur);
+        const ease = 1 - Math.pow(1 - p, 1.85);
+        r.x = THREE.MathUtils.lerp(r.sx, r.tx, p);
+        r.z = THREE.MathUtils.lerp(r.sz, r.tz, p);
+        r.y = THREE.MathUtils.lerp(r.sy, r.ty, ease);
+
+        r.trailAcc += dt;
+        while (r.trailAcc >= 0.022) {
+          r.trailAcc -= 0.022;
+          v19SpawnFwParticle(
+            r.x + (Math.random() - 0.5) * 0.35,
+            r.y + (Math.random() - 0.5) * 0.35,
+            r.z + (Math.random() - 0.5) * 0.35,
+            (Math.random() - 0.5) * 0.9, -1.6 - Math.random() * 1.2, (Math.random() - 0.5) * 0.9,
+            0xffe4a8, 2.2, 0.36 + Math.random() * 0.16, 1.8, 1.4, 0.5
+          );
+        }
+        if (p >= 1) {
+          v19ExplodeRocket(r);
+          V19.fwRockets.splice(i, 1);
+        }
+      }
+
+      const N = V19.fwMaxP;
+      const pos = V19.fwPos, vel = V19.fwVel, age = V19.fwAge, life = V19.fwLife;
+      const alpha = V19.fwAlpha, size = V19.fwSize, size0 = V19.fwSize0;
+      const drag = V19.fwDrag, grav = V19.fwGrav, twk = V19.fwTwinkle;
+      let alive = 0;
+      const nowS = performance.now() * 0.001;
+      for (let i = 0; i < N; i += 1) {
+        const L = life[i];
+        if (L <= 0) continue;
+        const a = age[i] + dt;
+        if (a >= L) {
+          life[i] = 0;
+          alpha[i] = 0;
+          continue;
+        }
+        age[i] = a;
+        const i3 = i * 3;
+        const damp = Math.exp(-drag[i] * dt);
+        vel[i3] *= damp;
+        vel[i3 + 1] = vel[i3 + 1] * damp - grav[i] * dt;
+        vel[i3 + 2] *= damp;
+        pos[i3] += vel[i3] * dt;
+        pos[i3 + 1] += vel[i3 + 1] * dt;
+        pos[i3 + 2] += vel[i3 + 2] * dt;
+
+        const frac = a / L;
+        let al = frac < 0.06 ? (frac / 0.06) : Math.pow(1 - (frac - 0.06) / 0.94, 1.05);
+        if (twk[i] > 0 && frac > 0.45) {
+          al *= 0.65 + 0.35 * Math.sin(nowS * 28 * twk[i] + i * 1.7);
+        }
+        alpha[i] = al;
+        size[i] = size0[i] * (1 - frac * 0.45);
+        alive += 1;
+      }
+
+      let activeFlashes = 0;
+      for (const f of V19.fwFlashes) {
+        if (!f.spr.visible) continue;
+        f.age += dt;
+        if (f.age >= f.life) {
+          f.spr.visible = false;
+          f.spr.material.opacity = 0;
+        } else {
+          const p = f.age / f.life;
+          f.spr.material.opacity = (1 - p) * (1 - p) * 0.85;
+          f.spr.scale.setScalar(f.maxScale * (0.7 + p * 0.8));
+          activeFlashes += 1;
+        }
+      }
+
+      V19.fwActiveParticles = alive;
+      const anyVisible = !!fwEvent || V19.fwRockets.length > 0 || alive > 0 || activeFlashes > 0;
+      V19.fwGroup.visible = anyVisible;
+      if (anyVisible) {
+        V19.fwGeo.attributes.position.needsUpdate = true;
+        V19.fwGeo.attributes.aColor.needsUpdate = true;
+        V19.fwGeo.attributes.aSize.needsUpdate = true;
+        V19.fwGeo.attributes.aAlpha.needsUpdate = true;
+      }
+    }
+
+    /* ── 3D Santa Claus, Sleigh & Reindeer Team ─────────────────────────────────────── */
+    function v19Mat(hex, emissiveHex, emissiveInt, roughness = 0.45, metalness = 0.15) {
+      return new THREE.MeshStandardMaterial({
+        color: hex,
+        emissive: emissiveHex ?? hex,
+        emissiveIntensity: emissiveInt,
+        roughness,
+        metalness,
+        transparent: true,
+        opacity: 1,
+        fog: false,
+      });
+    }
+
+    function v19BuildReindeer(isRudolph, mats) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.56, 6, 10), mats.fur);
+      body.rotation.x = Math.PI / 2;
+      g.add(body);
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.16, 6), mats.white);
+      tail.position.set(0, 0.08, -0.44);
+      tail.rotation.x = -0.7;
+      g.add(tail);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.13, 0.34, 8), mats.fur);
+      neck.position.set(0, 0.22, 0.36);
+      neck.rotation.x = 0.45;
+      g.add(neck);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 8), mats.fur);
+      head.scale.set(0.88, 0.9, 1.35);
+      head.position.set(0, 0.36, 0.50);
+      g.add(head);
+      for (const sx of [-1, 1]) {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.11, 5), mats.fur);
+        ear.position.set(sx * 0.10, 0.46, 0.43);
+        ear.rotation.z = -sx * 0.55;
+        g.add(ear);
+      }
+      for (const sx of [-1, 1]) {
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.022, 0.34, 5), mats.antler);
+        stem.position.set(sx * 0.08, 0.56, 0.44);
+        stem.rotation.z = -sx * 0.38;
+        stem.rotation.x = -0.18;
+        g.add(stem);
+        const tine = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.014, 0.18, 5), mats.antler);
+        tine.position.set(sx * 0.15, 0.62, 0.49);
+        tine.rotation.z = -sx * 0.1;
+        tine.rotation.x = 0.45;
+        g.add(tine);
+      }
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.024, 6, 14), mats.gold);
+      collar.position.set(0, 0.14, 0.30);
+      collar.rotation.x = 0.95;
+      g.add(collar);
+      const nose = new THREE.Mesh(
+        new THREE.SphereGeometry(isRudolph ? 0.055 : 0.036, 8, 8),
+        isRudolph ? mats.rudolphNose : mats.dark
+      );
+      nose.position.set(0, 0.34, 0.68);
+      g.add(nose);
+      if (isRudolph) {
+        const rTex = v14GlowTexture('rgba(255,70,70,0.98)', 'rgba(255,30,30,0.42)');
+        const rGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: rTex, transparent: true, opacity: 0.95,
+          blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false,
+        }));
+        rGlow.position.set(0, 0.34, 0.72);
+        rGlow.scale.setScalar(0.85);
+        rGlow.renderOrder = 14;
+        g.add(rGlow);
+        V19.santaRudolphGlow = rGlow;
+      }
+      const legs = [];
+      const legOffsets = [
+        [-0.10, -0.06,  0.24,  0.0],
+        [ 0.10, -0.06,  0.24,  0.55],
+        [-0.10, -0.06, -0.24,  Math.PI],
+        [ 0.10, -0.06, -0.24,  Math.PI + 0.55],
+      ];
+      for (const [lx, ly, lz, ph] of legOffsets) {
+        const piv = new THREE.Group();
+        piv.position.set(lx, ly, lz);
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.026, 0.40, 6), mats.fur);
+        leg.position.y = -0.20;
+        piv.add(leg);
+        const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.032, 0.06, 6), mats.dark);
+        hoof.position.y = -0.40;
+        piv.add(hoof);
+        g.add(piv);
+        legs.push({ piv, ph });
+      }
+      return { group: g, legs };
+    }
+
+    function v19BuildSanta() {
+      const root = new THREE.Group();
+      root.name = 'v19-santa';
+      root.visible = false;
+      worldScene.add(root);
+      V19.santaGroup = root;
+
+      const rig = new THREE.Group();
+      root.add(rig);
+      V19.santaRig = rig;
+
+      const mats = {
+        red: v19Mat(0xd91e2a, 0xa8121c, 0.58, 0.35, 0.1),
+        gold: v19Mat(0xffd25a, 0xffb830, 0.68, 0.25, 0.65),
+        white: v19Mat(0xf8f9ff, 0xdce4ff, 0.52, 0.6, 0.0),
+        skin: v19Mat(0xffcca8, 0xe8a47c, 0.45, 0.55, 0.0),
+        dark: v19Mat(0x222026, 0x181620, 0.35, 0.5, 0.1),
+        fur: v19Mat(0x9a643b, 0x6e4322, 0.48, 0.7, 0.0),
+        antler: v19Mat(0xe2cba8, 0xbfa37a, 0.42, 0.6, 0.0),
+        sack: v19Mat(0x7c4828, 0x522c14, 0.42, 0.8, 0.0),
+        giftGreen: v19Mat(0x24b85e, 0x14823e, 0.52, 0.4, 0.1),
+        giftBlue: v19Mat(0x2e86ff, 0x1b5ecc, 0.52, 0.4, 0.1),
+        rudolphNose: v19Mat(0xff2020, 0xff1e1e, 1.4, 0.2, 0.0),
+      };
+      V19.santaMats = Object.values(mats);
+
+      /* Sleigh centered near z = -1.75, facing +z */
+      const sleigh = new THREE.Group();
+      sleigh.position.set(0, 0, -1.75);
+      rig.add(sleigh);
+
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.14, 1.85), mats.red);
+      floor.position.set(0, 0.24, 0);
+      sleigh.add(floor);
+      for (const sx of [-1, 1]) {
+        const side = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.52, 1.75), mats.red);
+        side.position.set(sx * 0.52, 0.52, -0.02);
+        sleigh.add(side);
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.07, 1.82), mats.gold);
+        rail.position.set(sx * 0.52, 0.80, -0.02);
+        sleigh.add(rail);
+        const runner = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 2.35), mats.gold);
+        runner.position.set(sx * 0.46, 0.0, 0.08);
+        sleigh.add(runner);
+        const curl = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.036, 6, 12, Math.PI * 0.85), mats.gold);
+        curl.position.set(sx * 0.46, 0.24, 1.24);
+        curl.rotation.y = Math.PI / 2;
+        curl.rotation.z = -Math.PI * 0.55;
+        sleigh.add(curl);
+        for (const sz of [-0.55, 0.52]) {
+          const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.24, 6), mats.gold);
+          strut.position.set(sx * 0.46, 0.12, sz);
+          sleigh.add(strut);
+        }
+      }
+      const back = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.72, 0.12), mats.red);
+      back.position.set(0, 0.64, -0.88);
+      back.rotation.x = -0.18;
+      sleigh.add(back);
+      const backTrim = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.08, 0.15), mats.gold);
+      backTrim.position.set(0, 1.00, -0.94);
+      sleigh.add(backTrim);
+      const prow = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.56, 0.14), mats.red);
+      prow.position.set(0, 0.54, 0.90);
+      prow.rotation.x = 0.36;
+      sleigh.add(prow);
+      const prowTrim = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.08, 0.16), mats.gold);
+      prowTrim.position.set(0, 0.80, 1.00);
+      sleigh.add(prowTrim);
+
+      const lanternTex = v14GlowTexture('rgba(255,244,195,0.98)', 'rgba(255,190,85,0.45)');
+      const lanternGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: lanternTex, transparent: true, opacity: 0.85,
+        blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false,
+      }));
+      lanternGlow.position.set(0, 0.90, 1.08);
+      lanternGlow.scale.setScalar(1.05);
+      lanternGlow.renderOrder = 14;
+      sleigh.add(lanternGlow);
+      V19.santaLanternGlow = lanternGlow;
+
+      const sack = new THREE.Mesh(new THREE.SphereGeometry(0.46, 12, 10), mats.sack);
+      sack.scale.set(1.0, 1.15, 0.9);
+      sack.position.set(0, 0.86, -0.44);
+      sleigh.add(sack);
+      const g1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), mats.giftGreen);
+      g1.position.set(-0.24, 1.16, -0.46); g1.rotation.set(0.2, 0.4, 0.15); sleigh.add(g1);
+      const g2 = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.24, 0.25), mats.giftBlue);
+      g2.position.set(0.22, 1.14, -0.40); g2.rotation.set(-0.15, 0.5, -0.2); sleigh.add(g2);
+      const g3 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.22), mats.gold);
+      g3.position.set(0.02, 1.24, -0.52); g3.rotation.set(0.1, -0.3, 0.1); sleigh.add(g3);
+
+      /* Santa Claus seated prominently in the sleigh */
+      const santa = new THREE.Group();
+      santa.position.set(0, 0.62, 0.24);
+      sleigh.add(santa);
+
+      const torso = new THREE.Mesh(new THREE.SphereGeometry(0.36, 12, 10), mats.red);
+      torso.scale.set(1.02, 1.12, 0.95);
+      torso.position.set(0, 0.28, 0);
+      santa.add(torso);
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.365, 0.365, 0.10, 14), mats.dark);
+      belt.position.set(0, 0.18, 0);
+      santa.add(belt);
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.12, 0.06), mats.gold);
+      buckle.position.set(0, 0.18, 0.35);
+      santa.add(buckle);
+      const furCollar = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.07, 8, 14), mats.white);
+      furCollar.position.set(0, 0.62, 0);
+      furCollar.rotation.x = Math.PI / 2;
+      santa.add(furCollar);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 12, 10), mats.skin);
+      head.position.set(0, 0.80, 0.02);
+      santa.add(head);
+      const beard = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 8), mats.white);
+      beard.scale.set(1.05, 1.15, 0.82);
+      beard.position.set(0, 0.68, 0.14);
+      santa.add(beard);
+      const hatBrim = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.06, 8, 14), mats.white);
+      hatBrim.position.set(0, 0.94, 0.01);
+      hatBrim.rotation.x = Math.PI / 2;
+      santa.add(hatBrim);
+      const hatCone = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.42, 10), mats.red);
+      hatCone.position.set(0, 1.14, -0.05);
+      hatCone.rotation.x = -0.32;
+      santa.add(hatCone);
+      const pom = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), mats.white);
+      pom.position.set(0, 1.32, -0.14);
+      santa.add(pom);
+
+      const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.30, 6, 8), mats.red);
+      armL.position.set(-0.34, 0.44, 0.18);
+      armL.rotation.set(1.05, 0, 0.25);
+      santa.add(armL);
+      const wavePivot = new THREE.Group();
+      wavePivot.position.set(0.32, 0.56, 0.04);
+      const armR = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.32, 6, 8), mats.red);
+      armR.position.set(0.10, 0.20, 0);
+      armR.rotation.z = -0.45;
+      wavePivot.add(armR);
+      const cuffR = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 8), mats.white);
+      cuffR.position.set(0.19, 0.38, 0);
+      wavePivot.add(cuffR);
+      santa.add(wavePivot);
+      V19.santaWaveArm = wavePivot;
+
+      const auraTex = v14GlowTexture('rgba(255,236,175,0.55)', 'rgba(180,220,255,0.18)');
+      const aura = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: auraTex, transparent: true, opacity: 0.55,
+        blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false,
+      }));
+      aura.position.set(0, 0.7, -1.6);
+      aura.scale.setScalar(5.8);
+      aura.renderOrder = 10;
+      rig.add(aura);
+      V19.santaAura = aura;
+
+      /* Reindeer team: 2 pairs + Rudolph leading at front (+z) */
+      const formation = [
+        { x: -0.52, y: 0.26, z: 0.65, rudolph: false, ph: 0.0 },
+        { x:  0.52, y: 0.26, z: 0.65, rudolph: false, ph: 0.7 },
+        { x: -0.50, y: 0.34, z: 2.05, rudolph: false, ph: 1.5 },
+        { x:  0.50, y: 0.34, z: 2.05, rudolph: false, ph: 2.2 },
+        { x:  0.00, y: 0.42, z: 3.45, rudolph: true,  ph: 3.1 },
+      ];
+      V19.santaReindeer = [];
+      for (const f of formation) {
+        const rd = v19BuildReindeer(f.rudolph, mats);
+        rd.group.position.set(f.x, f.y, f.z);
+        rig.add(rd.group);
+        V19.santaReindeer.push({ ...rd, baseY: f.y, ph: f.ph });
+      }
+
+      const reinPts = [
+        new THREE.Vector3(-0.36, 0.76, -0.78), new THREE.Vector3(-0.52, 0.40, 0.95),
+        new THREE.Vector3(-0.52, 0.40, 0.95),  new THREE.Vector3(-0.50, 0.48, 2.35),
+        new THREE.Vector3(-0.50, 0.48, 2.35),  new THREE.Vector3( 0.00, 0.56, 3.75),
+        new THREE.Vector3( 0.36, 0.76, -0.78), new THREE.Vector3( 0.52, 0.40, 0.95),
+        new THREE.Vector3( 0.52, 0.40, 0.95),  new THREE.Vector3( 0.50, 0.48, 2.35),
+        new THREE.Vector3( 0.50, 0.48, 2.35),  new THREE.Vector3( 0.00, 0.56, 3.75),
+      ];
+      const reinGeo = new THREE.BufferGeometry().setFromPoints(reinPts);
+      const reinMat = new THREE.LineBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.85, fog: false });
+      V19.santaReinMat = reinMat;
+      rig.add(new THREE.LineSegments(reinGeo, reinMat));
+
+      rig.traverse((o) => { if (o.isMesh || o.isLine) o.renderOrder = 13; });
+
+      /* SPACE orbital ring for Santa (encircling Earth, outside ISS orbit) */
+      const og = new THREE.Group();
+      og.name = 'v19-santa-orbit';
+      og.visible = false;
+      worldScene.add(og);
+      V19.santaOrbitGroup = og;
+
+      const ringGeo = new THREE.TorusGeometry(1, 0.0012, 6, 320);
+      V19.santaOrbitRing = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
+        color: 0xffe28a, transparent: true, opacity: 0.42, depthWrite: false, fog: false,
+      }));
+      V19.santaOrbitRing.renderOrder = -42;
+      og.add(V19.santaOrbitRing);
+
+      V19.santaOrbitGlow = new THREE.Mesh(new THREE.TorusGeometry(1, 0.0052, 6, 320), new THREE.MeshBasicMaterial({
+        color: 0xffbe4f, transparent: true, opacity: 0.14, depthWrite: false,
+        blending: THREE.AdditiveBlending, fog: false,
+      }));
+      V19.santaOrbitGlow.renderOrder = -43;
+      og.add(V19.santaOrbitGlow);
+
+      V19.santaOrbitBack = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
+        color: 0xffd97d, transparent: true, opacity: 0.14, depthWrite: false,
+        depthFunc: THREE.GreaterDepth, fog: false,
+      }));
+      V19.santaOrbitBack.renderOrder = -41;
+      og.add(V19.santaOrbitBack);
+
+      /* Santa Magical Stardust Trail */
+      const S = V19.stMax;
+      V19.stPos = new Float32Array(S * 3);
+      V19.stCol = new Float32Array(S * 3);
+      V19.stSize = new Float32Array(S);
+      V19.stSize0 = new Float32Array(S);
+      V19.stAlpha = new Float32Array(S);
+      V19.stVel = new Float32Array(S * 3);
+      V19.stAge = new Float32Array(S);
+      V19.stLife = new Float32Array(S);
+
+      const stGeo = new THREE.BufferGeometry();
+      stGeo.setAttribute('position', new THREE.BufferAttribute(V19.stPos, 3));
+      stGeo.setAttribute('aColor', new THREE.BufferAttribute(V19.stCol, 3));
+      stGeo.setAttribute('aSize', new THREE.BufferAttribute(V19.stSize, 1));
+      stGeo.setAttribute('aAlpha', new THREE.BufferAttribute(V19.stAlpha, 1));
+      const stMat = v19MakeParticleMat(Math.min(devicePixelRatio || 1, 2) * 165);
+      const stPts = new THREE.Points(stGeo, stMat);
+      stPts.frustumCulled = false;
+      stPts.visible = false;
+      stPts.renderOrder = 12;
+      worldScene.add(stPts);
+      V19.stGeo = stGeo;
+      V19.stMat = stMat;
+      V19.stPoints = stPts;
+    }
+
+    function v19ClearStardust() {
+      V19.stLife.fill(0);
+      V19.stAlpha.fill(0);
+      V19.stActiveCount = 0;
+      if (V19.stGeo) V19.stGeo.attributes.aAlpha.needsUpdate = true;
+      if (V19.stPoints) V19.stPoints.visible = false;
+    }
+
+    function v19SpawnStardust(pos, velScale, sizeMul) {
+      const i = V19.stCursor;
+      V19.stCursor = (i + 1) % V19.stMax;
+      const i3 = i * 3;
+      V19.stPos[i3] = pos.x + (Math.random() - 0.5) * 0.45 * sizeMul;
+      V19.stPos[i3 + 1] = pos.y + (Math.random() - 0.5) * 0.45 * sizeMul;
+      V19.stPos[i3 + 2] = pos.z + (Math.random() - 0.5) * 0.45 * sizeMul;
+      V19.stVel[i3] = (Math.random() - 0.5) * velScale;
+      V19.stVel[i3 + 1] = (Math.random() - 0.5) * velScale - 0.12 * velScale;
+      V19.stVel[i3 + 2] = (Math.random() - 0.5) * velScale;
+      const palette = [0xffe680, 0xffffff, 0x9ce3ff, 0xffc857];
+      V19._c1.setHex(palette[Math.floor(Math.random() * palette.length)]);
+      V19.stCol[i3] = V19._c1.r; V19.stCol[i3 + 1] = V19._c1.g; V19.stCol[i3 + 2] = V19._c1.b;
+      const sz = (1.6 + Math.random() * 1.8) * sizeMul;
+      V19.stSize[i] = sz;
+      V19.stSize0[i] = sz;
+      V19.stAlpha[i] = 0.95;
+      V19.stAge[i] = 0;
+      V19.stLife[i] = 1.6 + Math.random() * 1.2;
+    }
+
+    function v19AnimateSantaLimbs(tSec) {
+      for (const rd of V19.santaReindeer) {
+        const gPhase = tSec * 7.5 + rd.ph;
+        rd.group.position.y = rd.baseY + Math.sin(gPhase) * 0.08;
+        rd.group.rotation.x = Math.cos(gPhase) * 0.09;
+        for (const lg of rd.legs) {
+          lg.piv.rotation.x = Math.sin(gPhase + lg.ph) * 0.62;
+        }
+      }
+      if (V19.santaWaveArm) {
+        V19.santaWaveArm.rotation.z = Math.sin(tSec * 4.2) * 0.28;
+      }
+    }
+
+    function v19SetSantaOpacity(op, earthOccluded) {
+      for (const m of V19.santaMats) m.opacity = op;
+      if (V19.santaReinMat) V19.santaReinMat.opacity = 0.85 * op;
+      const glowOp = earthOccluded ? 0 : op;
+      if (V19.santaRudolphGlow) V19.santaRudolphGlow.material.opacity = 0.95 * glowOp;
+      if (V19.santaLanternGlow) V19.santaLanternGlow.material.opacity = 0.85 * glowOp;
+      if (V19.santaAura) V19.santaAura.material.opacity = 0.48 * glowOp;
+    }
+
+    function v19UpdateSanta(dt, date, santaEvent, inHub, inSpace, bigJump) {
+      const targetMode = santaEvent ? (inSpace ? 'space' : (inHub ? 'hub' : 'none')) : 'none';
+      if (bigJump || (V19.santaMode !== 'none' && targetMode !== 'none' && V19.santaMode !== targetMode)) {
+        v19ClearStardust();
+      }
+      if (targetMode !== 'none') {
+        V19.santaMode = targetMode;
+        V19.santaOpacity = Math.min(1, V19.santaOpacity + (bigJump ? 1 : dt / 1.6));
+      } else {
+        V19.santaOpacity = bigJump ? 0 : Math.max(0, V19.santaOpacity - dt / 2.2);
+        if (V19.santaOpacity <= 0.002) {
+          V19.santaOpacity = 0;
+          V19.santaMode = 'none';
+        }
+      }
+
+      const S = V19.stMax;
+      const nowS = performance.now() * 0.001;
+      let stAlive = 0;
+      for (let i = 0; i < S; i += 1) {
+        const L = V19.stLife[i];
+        if (L <= 0) continue;
+        const a = V19.stAge[i] + dt;
+        if (a >= L) {
+          V19.stLife[i] = 0;
+          V19.stAlpha[i] = 0;
+          continue;
+        }
+        V19.stAge[i] = a;
+        const i3 = i * 3;
+        V19.stPos[i3] += V19.stVel[i3] * dt;
+        V19.stPos[i3 + 1] += V19.stVel[i3 + 1] * dt;
+        V19.stPos[i3 + 2] += V19.stVel[i3 + 2] * dt;
+        const frac = a / L;
+        const tw = 0.72 + 0.28 * Math.sin(nowS * 20 + i * 2.1);
+        V19.stAlpha[i] = Math.pow(1 - frac, 1.5) * tw * 0.9;
+        V19.stSize[i] = V19.stSize0[i] * (1 - frac * 0.5);
+        stAlive += 1;
+      }
+
+      const show = V19.santaOpacity > 0.002 && V19.santaMode !== 'none' && (inHub || inSpace);
+      if (!show) {
+        V19.santaGroup.visible = false;
+        V19.santaOrbitGroup.visible = false;
+        V19.stActiveCount = stAlive;
+        V19.stPoints.visible = stAlive > 0 && (inHub || inSpace);
+        if (V19.stPoints.visible) {
+          V19.stGeo.attributes.position.needsUpdate = true;
+          V19.stGeo.attributes.aAlpha.needsUpdate = true;
+          V19.stGeo.attributes.aSize.needsUpdate = true;
+        }
+        return;
+      }
+
+      const tSec = date.getTime() * 0.001;
+      v19AnimateSantaLimbs(tSec);
+
+      if (V19.santaMode === 'hub') {
+        V19.santaOrbitGroup.visible = false;
+        const w = innerWidth, h = innerHeight;
+        const mobile = w <= 640;
+        const cyc = ((tSec % V19_SANTA_HUB_CYCLE_S) + V19_SANTA_HUB_CYCLE_S) % V19_SANTA_HUB_CYCLE_S;
+        const activeDur = V19_SANTA_HUB_CYCLE_S - 2.0;
+        const passFrac = Math.min(1, cyc / activeDur);
+        /* Stay opaque for the whole crossing; Santa leaves by flying off-screen. */
+        const passFade = cyc >= activeDur ? 0 : 1;
+
+        /* Freeze the camera basis at the start of every pass so the flight is fixed in the sky
+           (it turns with the sky if the user looks around) instead of following the camera. */
+        const passIdx = Math.floor(tSec / V19_SANTA_HUB_CYCLE_S);
+        if (!V19B.hubBasis || V19B.hubPass !== passIdx || V19B.hubW !== w || V19B.hubH !== h) {
+          const V = v19bView();
+          V19B.hubBasis = {
+            d: V.d.clone(), r: V.r.clone(), u: V.u.clone(), c: camera.position.clone(),
+            tanV: Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)), aspect: camera.aspect,
+          };
+          V19B.hubPass = passIdx; V19B.hubW = w; V19B.hubH = h;
+          V19B.hubLane = v19bPickSantaLane(mobile);
+        }
+        const B = V19B.hubBasis;
+        const lane = V19B.hubLane;
+        /* Fixed world scale = 50% hub size at centre depth; farther edges read smaller. */
+        const ppuCenter = (h * 0.5) / (V19B_DEPTH * B.tanV);
+        const scale = lane.lenPx / (V19B_SANTA_LEN * ppuCenter);
+
+        const place = (frac, out) => {
+          const e = THREE.MathUtils.clamp(frac, 0, 1); /* linear edge-to-edge; no turnaround */
+          const persp = Math.sin(e * Math.PI);         /* 0 at edges, 1 at centre */
+          const depth = V19B_DEPTH * THREE.MathUtils.lerp(V19B_SANTA_EDGE_DEPTH_MUL, 1, persp);
+          const cx = THREE.MathUtils.lerp(lane.x0, lane.x1, e);
+          const cy = lane.cy + Math.sin(frac * Math.PI * 2) * lane.bobPx;
+          const nx = (cx / w) * 2 - 1;
+          const ny = 1 - (cy / h) * 2;
+          out.copy(B.c).addScaledVector(B.d, depth).addScaledVector(B.r, nx * B.tanV * B.aspect * depth).addScaledVector(B.u, ny * B.tanV * depth);
+          return out;
+        };
+        place(passFrac, V19.santaWorld);
+        /* Heading follows the lane itself (right -> left); the gentle bob must not pitch or roll the sleigh. */
+        const laneCy = lane.cy;
+        lane.cy = laneCy;
+        const bobSave = lane.bobPx;
+        lane.bobPx = 0;
+        const ahead = Math.min(1, passFrac + 0.01);
+        const behind = Math.max(0, passFrac - 0.01);
+        place(ahead, V19._v1);
+        place(behind, V19._v4);
+        lane.bobPx = bobSave;
+        V19._v1.sub(V19._v4);
+        if (V19._v1.lengthSq() < 1e-10) V19._v1.copy(B.r).negate();
+        V19._v1.normalize();
+
+        V19.santaGroup.position.copy(V19.santaWorld);
+        V19._v2.copy(B.u);
+        V19._v3.crossVectors(V19._v2, V19._v1).normalize();
+        V19._v2.crossVectors(V19._v1, V19._v3).normalize();
+        V19._m1.makeBasis(V19._v3, V19._v2, V19._v1);
+        V19.santaGroup.quaternion.setFromRotationMatrix(V19._m1);
+        V19.santaGroup.scale.setScalar(scale);
+
+        const op = V19.santaOpacity * passFade;
+        V19.santaGroup.visible = op > 0.005;
+        v19SetSantaOpacity(op, false);
+
+        if (op > 0.15) {
+          V19.stEmitAcc += dt;
+          while (V19.stEmitAcc >= 0.032) {
+            V19.stEmitAcc -= 0.032;
+            V19._v4.set(0, 0.25, -2.5).applyQuaternion(V19.santaGroup.quaternion)
+              .multiplyScalar(scale).add(V19.santaWorld);
+            v19SpawnStardust(V19._v4, 0.55 * scale, 1.25 * Math.max(1, scale * 0.8));
+          }
+        }
+      } else if (V19.santaMode === 'space') {
+        earthCenter(V19._v4);
+        const R = EARTH_R * V19_SANTA_SPACE_R_RATIO;
+        V19.santaOrbitRadius = R;
+
+        const inc = THREE.MathUtils.degToRad(58);
+        const yaw = THREE.MathUtils.degToRad(14);
+        V19.santaOrbitP.set(Math.cos(yaw), 0, Math.sin(yaw)).normalize();
+        V19.santaOrbitQ.set(Math.sin(yaw) * Math.cos(inc), Math.sin(inc), -Math.cos(yaw) * Math.cos(inc)).normalize();
+        V19.santaOrbitN.crossVectors(V19.santaOrbitP, V19.santaOrbitQ).normalize();
+
+        const u = ((tSec / V19_SANTA_SPACE_PERIOD_S) % 1) * Math.PI * 2;
+        V19.santaOrbitAngle = u;
+
+        const fade = (earthMesh && earthMesh.material.uniforms.uFade) ? earthMesh.material.uniforms.uFade.value : 1;
+        const op = V19.santaOpacity * fade;
+
+        V19.santaOrbitGroup.visible = op > 0.005;
+        V19.santaOrbitGroup.position.copy(V19._v4);
+        V19._m1.makeBasis(V19.santaOrbitP, V19.santaOrbitQ, V19.santaOrbitN);
+        V19.santaOrbitGroup.quaternion.setFromRotationMatrix(V19._m1);
+        V19.santaOrbitGroup.scale.setScalar(R);
+        V19.santaOrbitRing.material.opacity = 0.44 * op;
+        V19.santaOrbitGlow.material.opacity = 0.16 * op;
+        V19.santaOrbitBack.material.opacity = 0.15 * op;
+
+        V19.santaWorld.copy(V19._v4)
+          .addScaledVector(V19.santaOrbitP, Math.cos(u) * R)
+          .addScaledVector(V19.santaOrbitQ, Math.sin(u) * R);
+
+        const up = V19._v2.subVectors(V19.santaWorld, V19._v4).normalize();
+        const fwd = V19._v1.copy(V19.santaOrbitP).multiplyScalar(-Math.sin(u))
+          .addScaledVector(V19.santaOrbitQ, Math.cos(u)).normalize();
+        const side = V19._v3.crossVectors(up, fwd).normalize();
+        fwd.crossVectors(side, up).normalize();
+
+        V19.santaGroup.position.copy(V19.santaWorld);
+        V19._m1.makeBasis(side, up, fwd);
+        V19.santaGroup.quaternion.setFromRotationMatrix(V19._m1);
+
+        const dist = V19.santaWorld.distanceTo(camera.position);
+        const mobile = matchMedia('(max-width: 640px)').matches;
+        const spaceScale = THREE.MathUtils.clamp(dist * (mobile ? 0.032 : 0.026), 0.72, 1.35);
+        V19.santaGroup.scale.setScalar(spaceScale);
+
+        const occluded = v15OccludedByEarth(V19.santaWorld, 0.2);
+        V19.santaGroup.visible = op > 0.005;
+        v19SetSantaOpacity(op, occluded);
+
+        if (op > 0.15 && !occluded) {
+          V19.stEmitAcc += dt;
+          while (V19.stEmitAcc >= 0.04) {
+            V19.stEmitAcc -= 0.04;
+            V19._v3.set(0, 0.25, -2.5).applyQuaternion(V19.santaGroup.quaternion)
+              .multiplyScalar(spaceScale).add(V19.santaWorld);
+            v19SpawnStardust(V19._v3, 0.22, spaceScale * 1.15);
+          }
+        }
+      }
+
+      V19.stActiveCount = stAlive;
+      V19.stPoints.visible = stAlive > 0;
+      if (stAlive > 0) {
+        V19.stGeo.attributes.position.needsUpdate = true;
+        V19.stGeo.attributes.aColor.needsUpdate = true;
+        V19.stGeo.attributes.aSize.needsUpdate = true;
+        V19.stGeo.attributes.aAlpha.needsUpdate = true;
+      }
+    }
+
+    function v19Build() {
+      if (V19.built) return;
+      V19.built = true;
+      v19BuildFireworks();
+      v19BuildSanta();
+    }
+
+    function v19Update(dt) {
+      v19Build();
+      const date = skyNow();
+      const nowMs = date.getTime();
+      const bigJump = V19.lastSkyMs !== null && Math.abs(nowMs - V19.lastSkyMs) > 10000;
+      V19.lastSkyMs = nowMs;
+
+      const sched = v19EvaluateSchedule(date);
+      const ready = phase === 'ready' && !realmTravel.active;
+      const inHub = ready && realmMode === 'hub';
+      const inSpace = ready && realmMode === 'space' && earthGroup.visible && !!earthMesh;
+
+      v19UpdateFireworks(dt, sched.fireworks, inHub, bigJump);
+      v19UpdateSanta(dt, date, sched.santa, inHub, inSpace, bigJump);
+    }
+
+    Object.assign(window.__sky, {
+      v19: {
+        schedule: (iso) => v19EvaluateSchedule(iso ? new Date(Date.parse(iso)) : skyNow()),
+        state: () => {
+          const date = skyNow();
+          const sched = v19EvaluateSchedule(date);
+          const s = V19.santaGroup && V19.santaGroup.visible ? v15Screen(V19.santaWorld) : null;
+          const nd = V19.santaGroup && V19.santaGroup.visible ? V19.santaWorld.clone().project(camera) : null;
+          return {
+            skyIso: date.toISOString(),
+            hst: sched.hst,
+            realmMode,
+            fireworksEvent: sched.fireworks,
+            fireworksVisible: !!(V19.fwGroup && V19.fwGroup.visible),
+            fireworksKind: V19.fwActiveKind,
+            activeRockets: V19.fwRockets.length,
+            activeParticles: V19.fwActiveParticles,
+            burstCount: V19.fwBurstCount,
+            dbgLog: (V19B.log || []).slice(-12),
+            dbgLane: V19B.hubLane ? V19B.hubLane.info : null,
+            dbgSantaScale: V19.santaGroup ? +V19.santaGroup.scale.x.toFixed(3) : null,
+            dbgOcc: v19bCollectOccluders().map((o) => [o.l, o.t, o.r, o.b].map(Math.round)),
+            dbgCam: { pos: camera.position.toArray(), fov: camera.fov, aspect: camera.aspect, q: camera.quaternion.toArray() },
+            santaEvent: sched.santa,
+            santaMode: V19.santaMode,
+            santaVisible: !!(V19.santaGroup && V19.santaGroup.visible),
+            santaOpacity: +V19.santaOpacity.toFixed(3),
+            santaOrbitVisible: !!(V19.santaOrbitGroup && V19.santaOrbitGroup.visible),
+            santaOrbitAngleDeg: +THREE.MathUtils.radToDeg(V19.santaOrbitAngle).toFixed(2),
+            santaOrbitRadius: +V19.santaOrbitRadius.toFixed(3),
+            issOrbitRadius: +(V15 && V15.radius ? V15.radius : 0).toFixed(3),
+            earthRadius: EARTH_R,
+            santaWorld: V19.santaWorld.toArray().map((v) => +v.toFixed(3)),
+            santaScreen: s ? { x: +s.x.toFixed(1), y: +s.y.toFixed(1), z: +s.z.toFixed(4),
+              inView: !!(nd && Math.abs(nd.x) < 1 && Math.abs(nd.y) < 1 && nd.z < 1) } : null,
+            santaOccludedByEarth: V19.santaMode === 'space' ? v15OccludedByEarth(V19.santaWorld, 0.2) : false,
+            stardustActive: V19.stActiveCount,
+          };
+        },
+      },
+    });
+
     boot();
   </script>
 </body>
