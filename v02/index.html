@@ -8,7 +8,7 @@
        so a stale document would keep old heading code. Check a tiny build id and,
        only when it differs, reload once onto a versioned URL. Assets stay cacheable. */
     (function () {
-      var BUILD = '20261219-mobile1';
+      var BUILD = '20261219-ipad1';
       window.V02_BUILD = BUILD;
       try {
         fetch('/v02/assets/build-id.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
@@ -896,11 +896,34 @@
       border-color: #7ddeb8;
     }
     #v20-compass:focus-visible { outline: 1px solid rgba(125,222,184,.7); outline-offset: 2px; }
+    #v20-compass-msg {
+      position: fixed;
+      z-index: 42;
+      top: calc(var(--v7-hdr, 3.25rem) + 3.35rem + env(safe-area-inset-top, 0px));
+      right: calc(.7rem + env(safe-area-inset-right, 0px));
+      width: min(16.5rem, calc(100vw - 1.4rem));
+      margin: 0;
+      padding: .55rem .7rem;
+      border-radius: 12px;
+      border: 1px solid rgba(190,236,244,.4);
+      background: rgba(8,12,22,.9);
+      color: #f2f0ea;
+      font: 500 .72rem/1.4 'IBM Plex Sans', sans-serif;
+      letter-spacing: .01em;
+      box-shadow: 0 8px 22px rgba(0,0,0,.35);
+      pointer-events: none;
+    }
+    #v20-compass-msg[hidden] { display: none; }
+    body.realm-space #v20-compass-msg {
+      top: calc(3.35rem + env(safe-area-inset-top, 0px));
+    }
     body.realm-space #v20-compass {
       top: calc(.7rem + env(safe-area-inset-top, 0px));
     }
     body:has(#season-intro) #v20-compass,
-    body.rov-dive #v20-compass { display: none; }
+    body.rov-dive #v20-compass,
+    body:has(#season-intro) #v20-compass-msg,
+    body.rov-dive #v20-compass-msg { display: none; }
 
     /* v21 · SPACE city selection */
     #v21-city {
@@ -970,6 +993,7 @@
       <path d="M12 12 15.4 8.2 12.8 13.6 8.6 15.8Z" fill="currentColor" stroke="none"/>
     </svg>
   </button>
+  <p id="v20-compass-msg" hidden role="status" aria-live="polite"></p>
   <div id="v21-city" hidden>
     <select id="v21-city-select" aria-label="Fly to a city"></select>
   </div>
@@ -1228,10 +1252,23 @@
 
     const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 320);
 
+    function v02IsIPadOS() {
+      try {
+        const ua = navigator.userAgent || '';
+        const platform = navigator.platform || '';
+        const points = navigator.maxTouchPoints || 0;
+        /* iPhone and iPod UAs also contain "Mac OS X". They are not iPads. */
+        if (/iPhone|iPod/i.test(ua) || /iPhone|iPod/i.test(platform)) return false;
+        if (/iPad/i.test(ua) || platform === 'iPad') return true;
+        /* iPadOS Safari defaults to a Macintosh UA. Touch points separate it from a Mac. */
+        const macLike = /Macintosh/i.test(ua) || /^Mac/i.test(platform);
+        return macLike && points > 1;
+      } catch (_) { return false; }
+    }
     const v20MobileGpu = (() => {
       try {
         const ua = navigator.userAgent || '';
-        return (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || /Android|iPhone|iPad|iPod/i.test(ua);
+        return v02IsIPadOS() || /Android|iPhone|iPad|iPod/i.test(ua);
       } catch (_) { return false; }
     })();
     /* Phones and tablets: touch + coarse pointer, plus iPadOS which reports as Mac. Desktop mice stay excluded. */
@@ -1241,9 +1278,8 @@
         const touch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
         const coarse = matchMedia('(pointer: coarse)').matches || matchMedia('(any-pointer: coarse)').matches;
         const noHover = matchMedia('(hover: none)').matches;
-        const iPadOS = navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1;
         const uaMobile = /Android|iPhone|iPad|iPod/i.test(ua);
-        if (iPadOS || uaMobile) return true;
+        if (v02IsIPadOS() || uaMobile) return true;
         return touch && coarse && noHover;
       } catch (_) { return false; }
     })();
@@ -3988,7 +4024,7 @@
         /* 8K NASA Blue Marble on desktop GPUs. Phones report a large max texture size
            but cannot hold the 8192×4096 upload, so touch devices stay on the 4K copy. */
         const mobileGpu = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '')
-          || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+          || v02IsIPadOS()
           || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) <= 1024);
         const dayUrl = (!mobileGpu && webgl.capabilities.maxTextureSize >= 8192) ? EARTH_DAY_8K_URL : EARTH_DAY_URL;
         const [day, night] = await Promise.all([
@@ -12100,11 +12136,40 @@
       rejected: 0,
     };
     const v20Btn = document.getElementById('v20-compass');
+    const v20Msg = document.getElementById('v20-compass-msg');
+    let v20MsgTimer = 0;
 
+    function v20IsIPad() {
+      return v02IsIPadOS();
+    }
     function v20IsMobile() {
       const ua = navigator.userAgent || '';
-      const iPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
-      return iPadOS || /Android|iPhone|iPad|iPod/i.test(ua);
+      const platform = navigator.platform || '';
+      if (v20IsIPad() || /Android|iPhone|iPad|iPod/i.test(ua) || /iPhone|iPod/i.test(platform)) return true;
+      try {
+        const points = navigator.maxTouchPoints || 0;
+        const touch = points > 1 || 'ontouchstart' in window;
+        const coarse = matchMedia('(pointer: coarse)').matches || matchMedia('(any-pointer: coarse)').matches;
+        const noHover = matchMedia('(hover: none)').matches;
+        return touch && coarse && noHover && points > 1;
+      } catch (_) { return false; }
+    }
+    function v20HideSensorMessage() {
+      if (v20MsgTimer) { clearTimeout(v20MsgTimer); v20MsgTimer = 0; }
+      if (!v20Msg) return;
+      v20Msg.hidden = true;
+      v20Msg.textContent = '';
+    }
+    function v20ShowSensorMessage(text) {
+      if (!v20Msg) return;
+      v20Msg.textContent = text;
+      v20Msg.hidden = false;
+      if (v20MsgTimer) clearTimeout(v20MsgTimer);
+      v20MsgTimer = setTimeout(() => { v20MsgTimer = 0; v20HideSensorMessage(); }, 8000);
+    }
+    function v20SensorPermissionNeeded() {
+      return (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function')
+        || (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function');
     }
     function v20ScreenAngle() {
       const raw = (screen.orientation && typeof screen.orientation.angle === 'number')
@@ -12363,30 +12428,60 @@
       v20.listening = true;
       v20.watch = setTimeout(() => {
         v20.watch = 0;
-        if (compassFollowOn && !v20.hasTarget) v20Stop(false);
+        if (compassFollowOn && !v20.hasTarget) {
+          v20Stop(false);
+          v20ShowSensorMessage('No motion or orientation data arrived. Allow motion access for this site in Safari, then tap the compass again.');
+        }
       }, 4000);
     }
+    function v20CallPermission(ctor, absolute) {
+      /* Start the request in this turn. iPadOS WebKit exposes requestPermission()
+         with no absolute flag; a rejected first call must not be retried after the tap. */
+      if (!ctor || typeof ctor.requestPermission !== 'function') return Promise.resolve('granted');
+      const invoke = (useAbsolute) => (useAbsolute ? ctor.requestPermission(true) : ctor.requestPermission());
+      try {
+        return Promise.resolve(invoke(!!absolute));
+      } catch (err) {
+        if (!absolute) return Promise.resolve('denied');
+        try { return Promise.resolve(invoke(false)); }
+        catch (err2) { return Promise.resolve('denied'); }
+      }
+    }
     function v20RequestPermission() {
-      let orientReq = Promise.resolve('granted');
-      let motionReq = Promise.resolve('granted');
-      try {
-        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-          orientReq = DeviceOrientationEvent.requestPermission(true).catch(() => DeviceOrientationEvent.requestPermission());
-        }
-      } catch (err) {
-        orientReq = Promise.resolve('denied');
+      if (!window.isSecureContext && v20SensorPermissionNeeded()) {
+        return Promise.resolve({ ok: false, reason: 'insecure' });
       }
-      try {
-        if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
-          motionReq = DeviceMotionEvent.requestPermission();
-        }
-      } catch (err) {
-        motionReq = Promise.resolve('denied');
+      const iPad = v20IsIPad();
+      /* iPhone keeps the working absolute request. iPad asks with the WebKit signature. */
+      const orientReq = v20CallPermission(window.DeviceOrientationEvent, !iPad);
+      const motionReq = v20CallPermission(window.DeviceMotionEvent, false);
+      if (!iPad && typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        /* Preserve the iPhone fallback if the absolute request rejects. */
+        return Promise.all([
+          orientReq.catch(() => DeviceOrientationEvent.requestPermission()),
+          motionReq,
+        ]).then((pair) => v20PermissionResult(pair[0], pair[1]));
       }
-      return Promise.all([orientReq, motionReq]).then((pair) => pair[0] === 'granted' || pair[1] === 'granted');
+      return Promise.all([orientReq, motionReq]).then((pair) => v20PermissionResult(pair[0], pair[1]));
+    }
+    function v20PermissionResult(orient, motion) {
+      const orientApi = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
+      if (orientApi && orient !== 'granted') {
+        return { ok: false, reason: orient === 'denied' ? 'denied' : 'unavailable', orient, motion };
+      }
+      if (!orientApi && motion !== 'granted' && typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        return { ok: false, reason: motion === 'denied' ? 'denied' : 'unavailable', orient, motion };
+      }
+      return { ok: true, orient, motion };
+    }
+    function v20PermissionMessage(reason) {
+      if (reason === 'insecure') return 'Motion access needs a secure HTTPS connection. Open this page in Safari over HTTPS, then tap the compass again.';
+      if (reason === 'denied') return 'Motion and orientation access was denied. Allow it for this site, then tap the compass again.';
+      return 'Motion and orientation permission could not be requested. Open this page in Safari, allow access, then tap the compass again.';
     }
     function v20Enable() {
       compassFollowOn = true;
+      v20HideSensorMessage();
       v20ResetFollowState();
       v20SetButton(true);
       v20StartListening();
@@ -12399,12 +12494,20 @@
       v20Btn.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (compassFollowOn) { v20Stop(false); return; }
+        if (compassFollowOn) { v20Stop(false); v20HideSensorMessage(); return; }
         /* Permission prompts must start inside the tap, before any await. */
-        v20RequestPermission().then((ok) => {
-          if (!ok) { v20Stop(false); return; }
+        v20HideSensorMessage();
+        v20RequestPermission().then((result) => {
+          if (!result || !result.ok) {
+            v20Stop(false);
+            v20ShowSensorMessage(v20PermissionMessage(result && result.reason));
+            return;
+          }
           v20Enable();
-        }).catch(() => v20Stop(false));
+        }).catch(() => {
+          v20Stop(false);
+          v20ShowSensorMessage(v20PermissionMessage('unavailable'));
+        });
       });
       window.addEventListener('pagehide', () => v20Stop(false));
     }
@@ -12538,6 +12641,8 @@
         rejected: v20.rejected,
         screenDeg: v20.screenDeg,
         backHoriz: v20.backHoriz,
+        ipad: v20IsIPad(),
+        permissionNeeded: v20SensorPermissionNeeded(),
       });
       window.__sky.plateCull = () => plateEntries.map((e, i) => ({
         i,
