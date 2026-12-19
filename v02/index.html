@@ -697,7 +697,7 @@
     .v7-contact .v7-dot { color: rgba(232,230,224,.3); }
     @media (max-width: 640px) { .v7-contact .v7-contact-k { display: none; } .hud-bottom .v7-contact a { font-size: .66rem; } }
 
-    /* 11 · gallery hide / show toggle (Demo Reel always stays) */
+    /* 11 · gallery hide cycle: plates, then Demo Reel too, then restore */
     .hud-bottom button#v7-gallery-toggle {
       display: inline-flex; align-items: center; gap: .42rem;
       pointer-events: auto;
@@ -714,8 +714,9 @@
     #v7-gallery-toggle .v7-eye-off { display: none; }
     #v7-gallery-toggle[aria-pressed="true"] .v7-eye-on { display: none; }
     #v7-gallery-toggle[aria-pressed="true"] .v7-eye-off { display: inline; }
-    .rack-tile-host:not(.rack-reel-host) { transition: opacity .7s ease, visibility 0s linear 0s; }
-    body.v7-gallery-hidden .rack-tile-host:not(.rack-reel-host) {
+    .rack-tile-host { transition: opacity .7s ease, visibility 0s linear 0s; }
+    body.v7-gallery-hidden .rack-tile-host:not(.rack-reel-host),
+    body.v7-gallery-all-hidden .rack-reel-host {
       opacity: 0 !important; visibility: hidden; pointer-events: none !important;
       transition: opacity .7s ease, visibility 0s linear .7s;
     }
@@ -1009,6 +1010,14 @@
   <script>window.SNOW_OPTIONS = { render3d: true }; /* v10: Christmas snow is drawn in the Three.js scene */</script>
   <script src="/v02/assets/snow.js" defer></script>
 
+  <script>
+    /* Safari before 16.4 cannot resolve import maps, so the Three.js module never starts. */
+    (function () {
+      var ok = false;
+      try { ok = !!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap')); } catch (e) {}
+      if (!ok) document.write('<script src="https://unpkg.com/es-module-shims@1.10.0/dist/es-module-shims.js"><\/script>');
+    })();
+  </script>
   <script type="importmap">
   {
     "imports": {
@@ -1139,6 +1148,8 @@
     webgl.setPixelRatio(Math.min(devicePixelRatio, 2));
     webgl.outputColorSpace = THREE.SRGBColorSpace;
     view.insertBefore(webgl.domElement, cssLayer);
+    webgl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); }, false);
+    webgl.domElement.addEventListener('webglcontextrestored', () => { resize(); }, false);
 
     const cssRenderer = new CSS3DRenderer();
     cssRenderer.domElement.style.pointerEvents = 'none';
@@ -3817,8 +3828,12 @@
     function ensureEarth() {
       if (earthMesh || earthLoading) return earthLoading;
       earthLoading = (async () => {
-        /* 8K NASA Blue Marble where the GPU allows it, else the 4K copy. */
-        const dayUrl = webgl.capabilities.maxTextureSize >= 8192 ? EARTH_DAY_8K_URL : EARTH_DAY_URL;
+        /* 8K NASA Blue Marble on desktop GPUs. Phones report a large max texture size
+           but cannot hold the 8192×4096 upload, so touch devices stay on the 4K copy. */
+        const mobileGpu = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || '')
+          || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+          || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) <= 1024);
+        const dayUrl = (!mobileGpu && webgl.capabilities.maxTextureSize >= 8192) ? EARTH_DAY_8K_URL : EARTH_DAY_URL;
         const [day, night] = await Promise.all([
           loadTexture(dayUrl).then((t) => t || (dayUrl !== EARTH_DAY_URL ? loadTexture(EARTH_DAY_URL) : null)),
           loadTexture(EARTH_NIGHT_URL),
@@ -7761,22 +7776,34 @@
       rain.obj.visible = rain.opacity > 0.003 && rain.count > 0;
     }
 
-    /* ════ 11 · gallery hide / show (Demo Reel stays) ════ */
+    /* ════ 11 · gallery hide cycle ════
+       0 all visible · 1 hide every plate except the Demo Reel · 2 hide the Demo Reel too */
     const galleryToggle = document.getElementById('v7-gallery-toggle');
-    function v7SetGalleryHidden(hide) {
-      document.body.classList.toggle('v7-gallery-hidden', !!hide);
+    let galleryMode = 0;
+    function v7SetGalleryMode(mode) {
+      galleryMode = ((mode % 3) + 3) % 3;
+      document.body.classList.toggle('v7-gallery-hidden', galleryMode !== 0);
+      document.body.classList.toggle('v7-gallery-all-hidden', galleryMode === 2);
       if (galleryToggle) {
-        galleryToggle.setAttribute('aria-pressed', hide ? 'true' : 'false');
+        galleryToggle.setAttribute('aria-pressed', galleryMode === 0 ? 'false' : 'true');
+        galleryToggle.dataset.galleryMode = String(galleryMode);
         const t = galleryToggle.querySelector('.v7-gt-text');
-        if (t) t.textContent = hide ? 'Show gallery' : 'Hide gallery';
-        galleryToggle.setAttribute('aria-label', hide ? 'Show gallery images' : 'Hide gallery images (Demo Reel stays)');
+        if (t) t.textContent = galleryMode === 2 ? 'Show gallery' : 'Hide gallery';
+        galleryToggle.setAttribute('aria-label', galleryMode === 0
+          ? 'Hide gallery images (Demo Reel stays)'
+          : galleryMode === 1
+            ? 'Hide the Demo Reel'
+            : 'Show gallery images');
       }
+    }
+    function v7SetGalleryHidden(hide) {
+      v7SetGalleryMode(hide ? 1 : 0);
     }
     if (galleryToggle) {
       galleryToggle.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        v7SetGalleryHidden(!document.body.classList.contains('v7-gallery-hidden'));
+        v7SetGalleryMode(galleryMode + 1);
       });
     }
 
@@ -8084,7 +8111,8 @@
       wx: () => ({ state: wx.state, source: wx.source, fetchedAt: wx.fetchedAt, lastError: wx.lastError, rainFromForecast: v7RainFromWeather(wx.data), text: wxBox ? wxBox.innerText : '', boxState: wxBox && wxBox.dataset.state }),
       wxReload: () => v7LoadWx().then(() => window.__sky.wx()),
       wxAge: (ms) => { wx.fetchedAt = Date.now() - ms; v7RenderWx(); return window.__sky.wx(); },
-      galleryHidden: (v) => { if (v != null) v7SetGalleryHidden(!!v); return document.body.classList.contains('v7-gallery-hidden'); },
+      galleryHidden: (v) => { if (v != null) v7SetGalleryHidden(!!v); return galleryMode !== 0; },
+      galleryMode: () => galleryMode,
       conCards: () => ({ ...cardPlace }),
       conArtRect: (id) => v7ConArtRect(id),
       moonLimb: () => {
@@ -10092,8 +10120,9 @@
         rects.push({ l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad });
       };
       const hiddenGallery = document.body.classList.contains('v7-gallery-hidden');
+      const hiddenAll = document.body.classList.contains('v7-gallery-all-hidden');
       for (const el of document.querySelectorAll('.rack-tile-host')) {
-        if (hiddenGallery && !el.classList.contains('rack-reel-host')) continue;
+        if (hiddenAll || (hiddenGallery && !el.classList.contains('rack-reel-host'))) continue;
         /* Skip plates on the far side of the gallery cylinder: they face away (mirrored) and are
            covered by the near plates, but still report rectangles that overlap the open sky. */
         const tf = getComputedStyle(el).transform;
@@ -11237,6 +11266,8 @@
     /* v20 · mobile compass + gyro camera follow.
        iOS needs a tap before DeviceOrientationEvent / DeviceMotionEvent.
        Android uses absolute orientation when the browser provides it.
+       Camera yaw/pitch follow the back-of-screen vector, so iOS gamma flips,
+       Android absolute alpha, and portrait/landscape stay aligned with the device.
        Sensors that are missing or denied leave the normal drag look in place. */
     const v20 = {
       mobile: false,
@@ -11254,14 +11285,12 @@
       tau: 0.15,
       watch: 0,
       orientEvent: 'deviceorientation',
+      alpha: 0,
+      beta: 90,
+      gamma: 0,
+      poseReady: false,
     };
     const v20Btn = document.getElementById('v20-compass');
-    const _v20Q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2);
-    const _v20Zee = new THREE.Vector3(0, 0, 1);
-    const _v20Euler = new THREE.Euler();
-    const _v20Q = new THREE.Quaternion();
-    const _v20ScreenQ = new THREE.Quaternion();
-    const _v20Fwd = new THREE.Vector3();
 
     function v20IsMobile() {
       const ua = navigator.userAgent || '';
@@ -11279,21 +11308,49 @@
       while (a < -Math.PI) a += Math.PI * 2;
       return a;
     }
-    function v20DeviceQuaternion(alphaDeg, betaDeg, gammaDeg, screenDeg) {
-      const d = THREE.MathUtils.DEG2RAD;
-      _v20Euler.set(betaDeg * d, alphaDeg * d, -gammaDeg * d, 'YXZ');
-      _v20Q.setFromEuler(_v20Euler);
-      _v20Q.multiply(_v20Q1);
-      _v20ScreenQ.setFromAxisAngle(_v20Zee, -screenDeg * d);
-      _v20Q.multiply(_v20ScreenQ);
-      return _v20Q;
+    function v20WrapDeg(d) {
+      return ((d % 360) + 360) % 360;
     }
-    function v20LookFromQuaternion(q) {
-      _v20Fwd.set(0, 0, -1).applyQuaternion(q);
+    function v20DeltaDeg(a, b) {
+      return ((a - b + 540) % 360) - 180;
+    }
+    /* W3C device frame: x right, y toward the top, z out of the screen.
+       Earth frame: X east, Y north, Z up. Rotation order is Z-X'-Y'' (alpha, beta, gamma).
+       The camera looks out the back of the screen, opposite +z. */
+    function v20DeviceBasis(alphaDeg, betaDeg, gammaDeg) {
+      const rad = Math.PI / 180;
+      const a = (alphaDeg || 0) * rad;
+      const b = (betaDeg || 0) * rad;
+      const g = (gammaDeg || 0) * rad;
+      const cA = Math.cos(a), sA = Math.sin(a);
+      const cB = Math.cos(b), sB = Math.sin(b);
+      const cG = Math.cos(g), sG = Math.sin(g);
+      const m02 = sG;
+      const m12 = -sB * cG;
+      const m22 = cB * cG;
+      const backEast = -(cA * m02 - sA * m12);
+      const backNorth = -(sA * m02 + cA * m12);
+      const backUp = -m22;
+      const topEast = -sA * cB;
+      const topNorth = cA * cB;
+      const backHoriz = Math.hypot(backEast, backNorth);
       return {
-        yaw: Math.atan2(-_v20Fwd.x, -_v20Fwd.z),
-        pitch: -Math.asin(THREE.MathUtils.clamp(_v20Fwd.y, -1, 1)),
+        backEast, backNorth, backUp, topEast, topNorth, backHoriz,
+        backHeading: v20WrapDeg(Math.atan2(backEast, backNorth) * 180 / Math.PI),
+        topHeading: v20WrapDeg(Math.atan2(topEast, topNorth) * 180 / Math.PI),
+        pitch: Math.atan2(backUp, backHoriz),
       };
+    }
+    function v20YawFromHeading(headingDeg) {
+      return -THREE.MathUtils.degToRad(headingDeg);
+    }
+    function v20IosFacingHeading(compassHeading, screenDeg, basis) {
+      /* Portrait: iOS reports the facing direction. Landscape: heading follows the
+         physical top, so add the back-minus-top angle from the current pose. */
+      if (screenDeg === 90 || screenDeg === 270) {
+        return v20WrapDeg(compassHeading + v20DeltaDeg(basis.backHeading, basis.topHeading));
+      }
+      return v20WrapDeg(compassHeading);
     }
     function v20HeadingFromEvent(e) {
       if (typeof e.webkitCompassHeading === 'number' && Number.isFinite(e.webkitCompassHeading) && e.webkitCompassHeading >= 0) {
@@ -11301,36 +11358,47 @@
       }
       if (e.alpha == null || !Number.isFinite(e.alpha)) return null;
       if (e.absolute === true || e.type === 'deviceorientationabsolute') {
-        return { heading: (360 - e.alpha) % 360, absolute: true, ios: false };
+        return { heading: null, absolute: true, ios: false };
       }
       return { heading: null, absolute: false, ios: false };
+    }
+    function v20RememberPose(alpha, beta, gamma) {
+      v20.alpha = alpha;
+      v20.beta = beta;
+      v20.gamma = gamma;
+      v20.poseReady = true;
     }
     function v20OnOrientation(e) {
       if (!compassFollowOn) return;
       if (e.beta == null || e.gamma == null) return;
-      const screenDeg = v20ScreenAngle();
       const info = v20HeadingFromEvent(e);
-      let alpha = e.alpha == null ? 0 : e.alpha;
-      /* iOS alpha is relative to the page start. Compass heading is clockwise from north;
-         the orientation alpha used by the camera conversion increases the other way. */
-      if (info && info.ios) alpha = (360 - info.heading - screenDeg + 360) % 360;
-      const lookNow = v20LookFromQuaternion(v20DeviceQuaternion(alpha, e.beta, e.gamma, screenDeg));
-      let yaw = lookNow.yaw;
-      if (info && info.absolute && !info.ios) {
-        /* Keep the tilt-derived pitch, and lock yaw to the absolute compass heading. */
-        yaw = -THREE.MathUtils.degToRad(info.heading + screenDeg);
-      } else if (!info || !info.absolute) {
+      if ((!info || !info.ios) && (e.alpha == null || !Number.isFinite(e.alpha))) return;
+      const alpha = e.alpha == null ? 0 : e.alpha;
+      const basis = v20DeviceBasis(alpha, e.beta, e.gamma);
+      const screenDeg = v20ScreenAngle();
+      let heading = null;
+      let yaw = v20.targetYaw;
+      if (info && info.ios) {
+        heading = v20IosFacingHeading(info.heading, screenDeg, basis);
+        yaw = basis.backHoriz < 0.25 && v20.hasTarget ? v20.targetYaw : v20YawFromHeading(heading);
+      } else if (info && info.absolute) {
+        heading = basis.backHoriz < 0.25 ? basis.topHeading : basis.backHeading;
+        yaw = basis.backHoriz < 0.25 && v20.hasTarget ? v20.targetYaw : v20YawFromHeading(heading);
+      } else {
+        heading = basis.backHoriz < 0.25 ? null : basis.backHeading;
+        const relYaw = heading == null ? v20.targetYaw : v20YawFromHeading(heading);
         if (!v20.hasTarget) {
-          v20.relYaw0 = yaw;
+          v20.relYaw0 = relYaw;
           v20.lookYaw0 = look.yaw;
         }
-        yaw = v20.lookYaw0 + v20WrapPi(yaw - v20.relYaw0);
+        yaw = heading == null ? v20.targetYaw : v20.lookYaw0 + v20WrapPi(relYaw - v20.relYaw0);
       }
-      v20.targetYaw = yaw;
-      v20.targetPitch = lookPitchClamp(lookNow.pitch);
+      v20.targetYaw = v20WrapPi(yaw);
+      v20.targetPitch = lookPitchClamp(basis.pitch);
       v20.hasTarget = true;
-      v20.heading = info && info.heading != null ? info.heading : v20.heading;
+      v20.heading = heading != null ? heading : v20.heading;
       v20.absolute = !!(info && info.absolute);
+      v20RememberPose(alpha, e.beta, e.gamma);
       v20.lastOrientAt = performance.now();
     }
     function v20OnMotion(e) {
@@ -11341,18 +11409,19 @@
       v20.lastGyroAt = performance.now();
     }
     function v20ApplyGyro(dt) {
-      if (!v20.gyro || !v20.hasTarget) return;
+      if (!v20.gyro || !v20.hasTarget || !v20.poseReady) return;
       if (performance.now() - v20.lastGyroAt > 240) return;
-      const screenDeg = v20ScreenAngle();
-      let yawRate = v20.gyro.alpha;
-      let pitchRate = v20.gyro.beta;
-      if (screenDeg === 90) { yawRate = v20.gyro.beta; pitchRate = -v20.gyro.gamma; }
-      else if (screenDeg === 270) { yawRate = -v20.gyro.beta; pitchRate = v20.gyro.gamma; }
-      else if (screenDeg === 180) { yawRate = -v20.gyro.alpha; pitchRate = -v20.gyro.beta; }
-      const d = THREE.MathUtils.DEG2RAD;
-      /* Turning the device right increases compass heading and decreases camera yaw. */
-      v20.targetYaw = v20WrapPi(v20.targetYaw - yawRate * d * dt);
-      v20.targetPitch = lookPitchClamp(v20.targetPitch - pitchRate * d * dt);
+      const nextAlpha = v20.alpha + v20.gyro.alpha * dt;
+      const nextBeta = v20.beta + v20.gyro.beta * dt;
+      const nextGamma = v20.gamma + v20.gyro.gamma * dt;
+      const prev = v20DeviceBasis(v20.alpha, v20.beta, v20.gamma);
+      const next = v20DeviceBasis(nextAlpha, nextBeta, nextGamma);
+      if (prev.backHoriz >= 0.25 && next.backHoriz >= 0.25) {
+        /* A right turn increases facing heading and decreases camera yaw. */
+        v20.targetYaw = v20WrapPi(v20.targetYaw - THREE.MathUtils.degToRad(v20DeltaDeg(next.backHeading, prev.backHeading)));
+      }
+      v20.targetPitch = lookPitchClamp(next.pitch);
+      v20RememberPose(nextAlpha, nextBeta, nextGamma);
     }
     function v20UpdateCompassLook(dt) {
       if (!compassFollowOn || !v20.hasTarget || realmTravel.active) return;
