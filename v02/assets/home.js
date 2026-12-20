@@ -67,6 +67,7 @@
   function thumbSrc(m) { return m.t === 'yt' ? 'https://img.youtube.com/vi/' + encodeURIComponent(m.id) + '/mqdefault.jpg' : m.src; }
 
   function show(i) {
+    if (!cur || !cur.media) return;
     var list = cur.media; idx = (i + list.length) % list.length;
     var m = list[idx];
     stageEl.innerHTML = '';
@@ -109,12 +110,48 @@
     pm.querySelector('.pm-close').focus();
   }
   function close() {
+    var playing = stageEl.querySelector('video');
+    if (playing) {
+      try { playing.pause(); } catch (e0) {}
+    }
     pm.hidden = true; document.body.classList.remove('pm-open');
     stageEl.innerHTML = ''; /* unloads any video */
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   }
+  function openReel(trigger) {
+    if (!pm.hidden) return;
+    lastFocus = trigger;
+    cur = null;
+    titleEl.textContent = 'Animation & Rigging';
+    creditEl.textContent = '';
+    creditEl.hidden = true;
+    thumbsEl.innerHTML = '';
+    textEl.innerHTML = '';
+    pm.classList.add('single');
+    pm.hidden = false;
+    document.body.classList.add('pm-open');
+    stageEl.innerHTML = '';
+    var v = document.createElement('video');
+    v.setAttribute('data-reel-modal', '');
+    v.controls = true;
+    v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    v.setAttribute('webkit-playsinline', '');
+    v.preload = 'auto';
+    v.poster = '/v02/assets/reel/reel-poster-v3.jpg';
+    v.src = '/v02/assets/reel/animation-rigging-reel-v3.mp4';
+    v.muted = true;
+    stageEl.appendChild(v);
+    var p = v.play();
+    if (p && p.catch) p.catch(function () {});
+    pm.querySelector('.pm-close').focus();
+  }
   document.addEventListener('click', function (e) {
     var t = e.target instanceof Element ? e.target : null; if (!t) return;
+    if (document.body.classList.contains('v02-touch-play') && t.closest('[data-reel]')) {
+      openReel(t.closest('[data-reel]'));
+      return;
+    }
     var tile = t.closest('[data-project]');
     if (tile) { open(tile.getAttribute('data-project'), tile); return; }
     if (t.closest('[data-pm-close]')) close();
