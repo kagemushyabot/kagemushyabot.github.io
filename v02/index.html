@@ -8,7 +8,7 @@
        so a stale document would keep old heading code. Check a tiny build id and,
        only when it differs, reload once onto a versioned URL. Assets stay cacheable. */
     (function () {
-      var BUILD = '20261219-reeltablet';
+      var BUILD = '20261219-mobilehud';
       window.V02_BUILD = BUILD;
       try {
         fetch('/v02/assets/build-id.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
@@ -797,7 +797,10 @@
       #wx-box { min-width: 0; max-width: 12.5rem; padding: .45rem .55rem .5rem; font-size: .66rem; }
       #wx-box .wx-temp { font-size: 1.1rem; }
     }
-    body.v22-mobile-sky .v7-sky-title { display: none; }
+    body.v22-mobile-sky .v7-sky-title,
+    body.v02-touch-play .v7-sky-title { display: block; }
+    body.v22-mobile-sky .v7-sky-title b,
+    body.v02-touch-play .v7-sky-title b { font-weight: 600; }
     body.v22-mobile-sky #wx-box {
       min-width: 0;
       max-width: min(10.6rem, calc(50vw - 3.7rem - env(safe-area-inset-left, 0px)));
@@ -813,7 +816,12 @@
     body.v22-mobile-sky #wx-box .wx-foot { display: none; }
     body.v22-mobile-sky #wx-box[data-state="stale"] .wx-main { display: flex; }
     body.v22-mobile-sky .hud-bottom .v7-contact { display: none; }
-    body.v22-mobile-sky .hud-bottom button#v7-gallery-toggle { min-height: 44px; }
+    body.v22-mobile-sky .hud-bottom,
+    body.v02-touch-play .hud-bottom { justify-content: flex-end; }
+    body.v22-mobile-sky .hud-bottom .btns,
+    body.v02-touch-play .hud-bottom .btns { margin-left: auto; }
+    body.v22-mobile-sky .hud-bottom button#v7-gallery-toggle,
+    body.v02-touch-play .hud-bottom button#v7-gallery-toggle { min-height: 44px; }
 
     /* 9 · no centre hero text */
     .ref-note { display: none !important; }
