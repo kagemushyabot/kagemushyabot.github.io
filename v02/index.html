@@ -8,7 +8,7 @@
        so a stale document would keep old heading code. Check a tiny build id and,
        only when it differs, reload once onto a versioned URL. Assets stay cacheable. */
     (function () {
-      var BUILD = '20261219-spacepos';
+      var BUILD = '20261219-starcity';
       window.V02_BUILD = BUILD;
       try {
         fetch('/v02/assets/build-id.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
@@ -1062,6 +1062,59 @@
         max-width: min(12.8rem, calc(100vw - 6.4rem));
       }
     }
+
+    /* v24 · selected-city pin, anchored to the city's geographic position on Earth */
+    #v24-city-pin {
+      position: fixed;
+      z-index: 38;
+      left: 0;
+      top: 0;
+      display: none;
+      align-items: center;
+      gap: .38rem;
+      max-width: min(14rem, calc(100vw - 1.4rem));
+      padding: .22rem .48rem .22rem .28rem;
+      border-radius: 999px;
+      border: 1px solid rgba(232,230,224,.42);
+      background: rgba(10,16,28,.78);
+      color: #f4f1ea;
+      font: 600 .72rem/1 'IBM Plex Sans', sans-serif;
+      letter-spacing: .03em;
+      box-shadow: 0 6px 16px rgba(0,0,0,.38);
+      pointer-events: none;
+      transform: translate(-50%, calc(-100% - 12px)) scale(var(--v24-pin-scale, 1));
+      transform-origin: 50% 100%;
+      white-space: nowrap;
+    }
+    #v24-city-pin.is-on { display: flex; }
+    #v24-city-pin .v24-flag {
+      width: 1.28rem;
+      height: .86rem;
+      border-radius: 2px;
+      overflow: hidden;
+      flex: 0 0 auto;
+      box-shadow: 0 0 0 1px rgba(255,255,255,.28);
+      background: #1a2436;
+    }
+    #v24-city-pin .v24-flag svg { display: block; width: 100%; height: 100%; }
+    #v24-city-pin .v24-name { overflow: hidden; text-overflow: ellipsis; }
+    #v24-city-dot {
+      position: fixed;
+      z-index: 38;
+      width: 7px;
+      height: 7px;
+      margin: -3.5px 0 0 -3.5px;
+      border-radius: 50%;
+      background: #f4f1ea;
+      box-shadow: 0 0 0 2px rgba(10,16,28,.7), 0 0 8px rgba(255,255,255,.45);
+      pointer-events: none;
+      display: none;
+    }
+    #v24-city-dot.is-on { display: block; }
+    @media (max-width: 640px) {
+      #v24-city-pin { font-size: .68rem; padding: .2rem .42rem .2rem .24rem; }
+      #v24-city-pin .v24-flag { width: 1.16rem; height: .78rem; }
+    }
   </style>
 </head>
 <body class="is-home is-v02">
@@ -1094,6 +1147,11 @@
   <div id="v21-city" hidden>
     <select id="v21-city-select" aria-label="Fly to a city"></select>
   </div>
+  <div id="v24-city-pin" hidden aria-hidden="true">
+    <span class="v24-flag"></span>
+    <span class="v24-name"></span>
+  </div>
+  <div id="v24-city-dot" hidden aria-hidden="true"></div>
 
   <div class="hud">
     <div class="v7-sky">
@@ -3753,6 +3811,7 @@
       const pos = new Float32Array(n * 3);
       const col = new Float32Array(n * 3);
       const mag = new Float32Array(n);
+      const sizeMul = new Float32Array(n);
       const dirs = new Float32Array(n * 3);
       const v = new THREE.Vector3();
       for (let i = 0; i < n; i += 1) {
@@ -3763,11 +3822,13 @@
         const rgb = bvToRgb(s[3]);
         col[i * 3] = rgb[0]; col[i * 3 + 1] = rgb[1]; col[i * 3 + 2] = rgb[2];
         mag[i] = s[2];
+        sizeMul[i] = 1;
       }
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
       geo.setAttribute('aMag', new THREE.BufferAttribute(mag, 1));
+      geo.setAttribute('aSizeMul', new THREE.BufferAttribute(sizeMul, 1));
       const mat = new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
@@ -3785,6 +3846,7 @@
         },
         vertexShader: `
           attribute float aMag;
+          attribute float aSizeMul;
           attribute vec3 aColor;
           uniform float uLimit;
           uniform float uPx;
@@ -3814,7 +3876,7 @@
             float tw = 1.0 + uTwinkle * uHorizonFade * 0.22 * sin(uTime * (1.7 + seed * 3.1) + seed * 40.0);
             vAlpha = vis * clamp(0.42 + rel * 0.22, 0.36, 1.0) * horizon * ext * tw;
             vColor = aColor;
-            gl_PointSize = size * uSizeMul * uPx;
+            gl_PointSize = size * uSizeMul * uPx * aSizeMul;
             vPxSize = gl_PointSize;
           }
         `,
@@ -3866,6 +3928,34 @@
         celestialGroup.add(spr);
         celestial.starLabels.push({ spr, i, mag: cat.stars[i][2], dir: d });
       });
+    }
+
+    /** Keep constellation-figure stars at full size; shrink the background field by 25%. */
+    function applyConstellationStarSizes(list) {
+      if (!celestial.starPoints || !celestial.starDirs) return;
+      const attr = celestial.starPoints.geometry.getAttribute('aSizeMul');
+      if (!attr) return;
+      const n = attr.count;
+      const mul = attr.array;
+      for (let i = 0; i < n; i += 1) mul[i] = 0.75;
+      const dirs = celestial.starDirs;
+      const v = new THREE.Vector3();
+      const minDot = Math.cos(0.05 * THREE.MathUtils.DEG2RAD);
+      list.forEach((c) => {
+        (c.lines || []).forEach((pl) => {
+          pl.forEach((pt) => {
+            j2000Vec(pt[0], pt[1], v);
+            let best = -2;
+            let bi = -1;
+            for (let i = 0; i < n; i += 1) {
+              const d = dirs[i * 3] * v.x + dirs[i * 3 + 1] * v.y + dirs[i * 3 + 2] * v.z;
+              if (d > best) { best = d; bi = i; }
+            }
+            if (bi >= 0 && best >= minDot) mul[bi] = 1;
+          });
+        });
+      });
+      attr.needsUpdate = true;
     }
 
     /* ── Constellations ──────────────────────────────────────────────── */
@@ -4178,29 +4268,38 @@
               vec3 v = normalize(cameraPosition - vW);
               vec3 dayc = uHasDay > 0.5 ? texture2D(uDay, vUv).rgb : vec3(0.05, 0.18, 0.42);
               vec3 nightc = uHasNight > 0.5 ? texture2D(uNight, vUv).rgb : vec3(0.0);
-              /* Day side: real Sun direction; sunlight reddens through the long air path near the terminator. */
-              float lit = smoothstep(-0.06, 0.10, d);
-              vec3 sunTint = mix(vec3(1.0, 0.52, 0.28), vec3(1.0), smoothstep(0.0, 0.28, d));
-              vec3 col = dayc * sunTint * (0.035 + 1.18 * max(d, 0.0)) * lit;
-              /* Faint Rayleigh haze over the sunlit disc (photographic look). */
-              col += vec3(0.006, 0.012, 0.028) * smoothstep(0.0, 0.5, d);
-              /* Ocean glint (blue, dark pixels). */
+              /* Terminator about 3× the original width. Original lit window was 0.16 in d. */
+              float dayAmt = smoothstep(-0.24, 0.26, d);
+              /* Wrap lighting keeps the day texture visible while it darkens through twilight. */
+              float wrap = 0.34;
+              float ndotl = clamp((d + wrap) / (1.0 + wrap), 0.0, 1.0);
+              float shade = 0.12 + 1.28 * pow(ndotl, 0.68);
+              vec3 dayLit = dayc * shade;
+              /* Lift day and twilight midtones so oceans stay blue while they darken. */
+              float liftAmt = smoothstep(-0.18, 0.42, d);
+              vec3 lifted = pow(max(dayLit, vec3(0.0)), vec3(0.90)) * mix(vec3(1.0), vec3(1.04, 1.07, 1.10), liftAmt);
+              dayLit = mix(dayLit, lifted, 0.55 + 0.40 * liftAmt);
+              dayLit += vec3(0.008, 0.020, 0.042) * smoothstep(0.08, 0.55, d);
+              /* Twilight tints the day texture and keeps darkening. It never adds a bright band. */
+              float twilight = smoothstep(-0.24, -0.02, d) * (1.0 - smoothstep(0.02, 0.34, d));
+              vec3 twTint = mix(vec3(0.50, 0.64, 0.98), vec3(0.96, 0.88, 0.80), smoothstep(-0.04, 0.22, d));
+              dayLit = mix(dayLit, dayLit * twTint, twilight * 0.80);
+              /* Ocean glint only on the fully lit day side. */
               float ocean = smoothstep(0.02, 0.10, dayc.b - max(dayc.r, dayc.g)) * (1.0 - smoothstep(0.25, 0.45, dayc.g));
               vec3 hv = normalize(L + v);
-              col += vec3(1.0, 0.93, 0.8) * pow(max(dot(n, hv), 0.0), 60.0) * 0.55 * ocean * lit;
-              /* Thin warm terminator band. */
-              float band = exp(-pow(d / 0.045, 2.0));
-              col += vec3(1.0, 0.45, 0.16) * 0.16 * band * (0.35 + dayc.g);
+              dayLit += vec3(0.78, 0.86, 0.96) * pow(max(dot(n, hv), 0.0), 60.0) * 0.30 * ocean * smoothstep(0.16, 0.44, d);
               /* Night side: city lights that twinkle (per-texel phase, two frequencies). */
               vec2 cell = floor(vUv * uNightSize);
               float h1 = hash12(cell); float h2 = hash12(cell + 17.31);
-              float tw = 0.82 + 0.12 * sin(uTime * (1.1 + 2.6 * h1) + h1 * 31.0) + 0.06 * sin(uTime * (5.3 + 4.0 * h2) + h2 * 57.0);
-              float dark = 1.0 - smoothstep(-0.12, 0.04, d);
-              col += nightc * vec3(1.0, 0.86, 0.62) * 1.9 * tw * dark + dayc * vec3(0.014, 0.017, 0.026) * (1.0 - lit);
+              float twinkle = 0.82 + 0.12 * sin(uTime * (1.1 + 2.6 * h1) + h1 * 31.0) + 0.06 * sin(uTime * (5.3 + 4.0 * h2) + h2 * 57.0);
+              float dark = 1.0 - smoothstep(-0.30, 0.06, d);
+              vec3 nightLit = nightc * vec3(1.0, 0.86, 0.62) * 1.9 * twinkle * dark + dayc * vec3(0.012, 0.016, 0.028) * dark;
+              vec3 col = mix(nightLit, dayLit, dayAmt);
               /* Limb: thin blue air where sunlit; faint airglow on the night side. */
               float fr = pow(1.0 - max(dot(n, v), 0.0), 5.0);
-              col += vec3(0.05, 0.11, 0.09) * fr * 0.35 * dark;
-              col = mix(col, vec3(0.42, 0.62, 0.95) * (0.015 + 0.75 * max(d, 0.0)), fr * 0.36);
+              col += vec3(0.03, 0.07, 0.12) * fr * 0.24 * dark;
+              vec3 limb = mix(col, vec3(0.28, 0.48, 0.82), 0.26) * (0.72 + 0.28 * max(d, 0.0));
+              col = mix(col, limb, fr * 0.24);
               gl_FragColor = vec4(col, uFade);
               #include <colorspace_fragment>
             }
@@ -4236,9 +4335,9 @@
               vec3 n = normalize(vN);
               vec3 v = normalize(cameraPosition - vW);
               float fr = pow(1.0 - max(dot(n, v), 0.0), 6.0);
-              float lit = smoothstep(-0.25, 0.35, dot(n, normalize(uSunDir)));
-              vec3 col = vec3(0.32, 0.6, 1.0) * fr * (0.02 + 0.8 * lit);
-              gl_FragColor = vec4(col * uFade, fr * (0.03 + 0.8 * lit) * uFade);
+              float lit = smoothstep(-0.28, 0.38, dot(n, normalize(uSunDir)));
+              vec3 col = vec3(0.28, 0.52, 0.92) * fr * (0.018 + 0.70 * lit);
+              gl_FragColor = vec4(col * uFade, fr * (0.028 + 0.70 * lit) * uFade);
             }
           `,
         });
@@ -4290,52 +4389,84 @@
     /* v21 · SPACE city fly-to. Uses the same Earth matrix as updateEarth() and the existing yaw/pitch look camera. */
     const CITY_REGIONS = [
       { region: 'North America', cities: [
-        { id: 'new-york', name: 'New York', lat: 40.7128, lon: -74.0060 },
-        { id: 'los-angeles', name: 'Los Angeles', lat: 34.0522, lon: -118.2437 },
-        { id: 'san-francisco', name: 'San Francisco', lat: 37.7749, lon: -122.4194 },
-        { id: 'honolulu', name: 'Honolulu', lat: 21.3069, lon: -157.8583 },
-        { id: 'chicago', name: 'Chicago', lat: 41.8781, lon: -87.6298 },
-        { id: 'toronto', name: 'Toronto', lat: 43.6532, lon: -79.3832 },
-        { id: 'vancouver', name: 'Vancouver', lat: 49.2827, lon: -123.1207 },
-        { id: 'mexico-city', name: 'Mexico City', lat: 19.4326, lon: -99.1332 },
+        { id: 'new-york', name: 'New York', lat: 40.7128, lon: -74.0060, cc: 'us' },
+        { id: 'los-angeles', name: 'Los Angeles', lat: 34.0522, lon: -118.2437, cc: 'us' },
+        { id: 'san-francisco', name: 'San Francisco', lat: 37.7749, lon: -122.4194, cc: 'us' },
+        { id: 'honolulu', name: 'Honolulu', lat: 21.3069, lon: -157.8583, cc: 'us' },
+        { id: 'chicago', name: 'Chicago', lat: 41.8781, lon: -87.6298, cc: 'us' },
+        { id: 'toronto', name: 'Toronto', lat: 43.6532, lon: -79.3832, cc: 'ca' },
+        { id: 'vancouver', name: 'Vancouver', lat: 49.2827, lon: -123.1207, cc: 'ca' },
+        { id: 'mexico-city', name: 'Mexico City', lat: 19.4326, lon: -99.1332, cc: 'mx' },
       ] },
       { region: 'South America', cities: [
-        { id: 'sao-paulo', name: 'São Paulo', lat: -23.5505, lon: -46.6333 },
-        { id: 'rio-de-janeiro', name: 'Rio de Janeiro', lat: -22.9068, lon: -43.1729 },
-        { id: 'buenos-aires', name: 'Buenos Aires', lat: -34.6037, lon: -58.3816 },
-        { id: 'santiago', name: 'Santiago', lat: -33.4489, lon: -70.6693 },
+        { id: 'sao-paulo', name: 'São Paulo', lat: -23.5505, lon: -46.6333, cc: 'br' },
+        { id: 'rio-de-janeiro', name: 'Rio de Janeiro', lat: -22.9068, lon: -43.1729, cc: 'br' },
+        { id: 'buenos-aires', name: 'Buenos Aires', lat: -34.6037, lon: -58.3816, cc: 'ar' },
+        { id: 'santiago', name: 'Santiago', lat: -33.4489, lon: -70.6693, cc: 'cl' },
       ] },
       { region: 'Europe', cities: [
-        { id: 'london', name: 'London', lat: 51.5074, lon: -0.1278 },
-        { id: 'paris', name: 'Paris', lat: 48.8566, lon: 2.3522 },
-        { id: 'rome', name: 'Rome', lat: 41.9028, lon: 12.4964 },
-        { id: 'berlin', name: 'Berlin', lat: 52.5200, lon: 13.4050 },
-        { id: 'madrid', name: 'Madrid', lat: 40.4168, lon: -3.7038 },
-        { id: 'amsterdam', name: 'Amsterdam', lat: 52.3676, lon: 4.9041 },
-        { id: 'moscow', name: 'Moscow', lat: 55.7558, lon: 37.6173 },
+        { id: 'london', name: 'London', lat: 51.5074, lon: -0.1278, cc: 'gb' },
+        { id: 'paris', name: 'Paris', lat: 48.8566, lon: 2.3522, cc: 'fr' },
+        { id: 'rome', name: 'Rome', lat: 41.9028, lon: 12.4964, cc: 'it' },
+        { id: 'berlin', name: 'Berlin', lat: 52.5200, lon: 13.4050, cc: 'de' },
+        { id: 'madrid', name: 'Madrid', lat: 40.4168, lon: -3.7038, cc: 'es' },
+        { id: 'amsterdam', name: 'Amsterdam', lat: 52.3676, lon: 4.9041, cc: 'nl' },
+        { id: 'moscow', name: 'Moscow', lat: 55.7558, lon: 37.6173, cc: 'ru' },
       ] },
       { region: 'Asia', cities: [
-        { id: 'tokyo', name: 'Tokyo', lat: 35.6762, lon: 139.6503 },
-        { id: 'osaka', name: 'Osaka', lat: 34.6937, lon: 135.5023 },
-        { id: 'seoul', name: 'Seoul', lat: 37.5665, lon: 126.9780 },
-        { id: 'beijing', name: 'Beijing', lat: 39.9042, lon: 116.4074 },
-        { id: 'shanghai', name: 'Shanghai', lat: 31.2304, lon: 121.4737 },
-        { id: 'hong-kong', name: 'Hong Kong', lat: 22.3193, lon: 114.1694 },
-        { id: 'singapore', name: 'Singapore', lat: 1.3521, lon: 103.8198 },
-        { id: 'bangkok', name: 'Bangkok', lat: 13.7563, lon: 100.5018 },
-        { id: 'dubai', name: 'Dubai', lat: 25.2048, lon: 55.2708 },
-        { id: 'mumbai', name: 'Mumbai', lat: 19.0760, lon: 72.8777 },
+        { id: 'tokyo', name: 'Tokyo', lat: 35.6762, lon: 139.6503, cc: 'jp' },
+        { id: 'osaka', name: 'Osaka', lat: 34.6937, lon: 135.5023, cc: 'jp' },
+        { id: 'seoul', name: 'Seoul', lat: 37.5665, lon: 126.9780, cc: 'kr' },
+        { id: 'beijing', name: 'Beijing', lat: 39.9042, lon: 116.4074, cc: 'cn' },
+        { id: 'shanghai', name: 'Shanghai', lat: 31.2304, lon: 121.4737, cc: 'cn' },
+        { id: 'hong-kong', name: 'Hong Kong', lat: 22.3193, lon: 114.1694, cc: 'hk' },
+        { id: 'singapore', name: 'Singapore', lat: 1.3521, lon: 103.8198, cc: 'sg' },
+        { id: 'bangkok', name: 'Bangkok', lat: 13.7563, lon: 100.5018, cc: 'th' },
+        { id: 'dubai', name: 'Dubai', lat: 25.2048, lon: 55.2708, cc: 'ae' },
+        { id: 'mumbai', name: 'Mumbai', lat: 19.0760, lon: 72.8777, cc: 'in' },
       ] },
       { region: 'Oceania', cities: [
-        { id: 'sydney', name: 'Sydney', lat: -33.8688, lon: 151.2093 },
-        { id: 'melbourne', name: 'Melbourne', lat: -37.8136, lon: 144.9631 },
-        { id: 'auckland', name: 'Auckland', lat: -36.8509, lon: 174.7645 },
+        { id: 'sydney', name: 'Sydney', lat: -33.8688, lon: 151.2093, cc: 'au' },
+        { id: 'melbourne', name: 'Melbourne', lat: -37.8136, lon: 144.9631, cc: 'au' },
+        { id: 'auckland', name: 'Auckland', lat: -36.8509, lon: 174.7645, cc: 'nz' },
       ] },
     ];
+    const CITY_FLAG_SVG = {
+      us: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#b22234"/><path d="M0 1.54h19M0 3.08h19M0 4.62h19M0 6.15h19M0 7.69h19M0 9.23h19" stroke="#fff" stroke-width=".77"/><rect width="7.6" height="5.38" fill="#3c3b6e"/></svg>',
+      ca: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#fff"/><rect width="4.2" height="10" fill="#d52b1e"/><rect x="14.8" width="4.2" height="10" fill="#d52b1e"/><path d="M9.5 1.6 10.3 3.5h1.7L10.7 4.7l.6 1.9-1.8-1.1-1.8 1.1.6-1.9-1.3-1.2h1.7z" fill="#d52b1e"/></svg>',
+      mx: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="6.34" height="10" fill="#006847"/><rect x="6.34" width="6.33" height="10" fill="#fff"/><rect x="12.67" width="6.33" height="10" fill="#ce1126"/><circle cx="9.5" cy="5" r="1.15" fill="#8b5a2b"/></svg>',
+      br: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#009c3b"/><path d="M9.5 1.3 17.2 5 9.5 8.7 1.8 5z" fill="#ffdf00"/><circle cx="9.5" cy="5" r="1.7" fill="#002776"/></svg>',
+      ar: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#74acdf"/><rect y="3.33" width="19" height="3.34" fill="#fff"/><circle cx="9.5" cy="5" r="1.05" fill="#f6b40e"/></svg>',
+      cl: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="5" fill="#fff"/><rect y="5" width="19" height="5" fill="#d52b1e"/><rect width="5" height="5" fill="#0039a6"/><path d="M2.5 1.35 2.85 2.4h1.1L3.1 3.05l.35 1.05L2.5 3.45 1.55 4.1 1.9 3.05 1.05 2.4h1.1z" fill="#fff"/></svg>',
+      gb: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#012169"/><path d="M0 0 19 10M19 0 0 10" stroke="#fff" stroke-width="2"/><path d="M0 0 19 10M19 0 0 10" stroke="#c8102e" stroke-width="1"/><path d="M9.5 0v10M0 5h19" stroke="#fff" stroke-width="3.2"/><path d="M9.5 0v10M0 5h19" stroke="#c8102e" stroke-width="1.8"/></svg>',
+      fr: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="6.34" height="10" fill="#002395"/><rect x="6.34" width="6.33" height="10" fill="#fff"/><rect x="12.67" width="6.33" height="10" fill="#ed2939"/></svg>',
+      it: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="6.34" height="10" fill="#009246"/><rect x="6.34" width="6.33" height="10" fill="#fff"/><rect x="12.67" width="6.33" height="10" fill="#ce2b37"/></svg>',
+      de: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="3.34" fill="#000"/><rect y="3.33" width="19" height="3.34" fill="#d00"/><rect y="6.66" width="19" height="3.34" fill="#ffce00"/></svg>',
+      es: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#c60b1e"/><rect y="2.5" width="19" height="5" fill="#ffc400"/></svg>',
+      nl: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="3.34" fill="#ae1c28"/><rect y="3.33" width="19" height="3.34" fill="#fff"/><rect y="6.66" width="19" height="3.34" fill="#21468b"/></svg>',
+      ru: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="3.34" fill="#fff"/><rect y="3.33" width="19" height="3.34" fill="#0039a6"/><rect y="6.66" width="19" height="3.34" fill="#d52b1e"/></svg>',
+      jp: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#fff"/><circle cx="9.5" cy="5" r="2.4" fill="#bc002d"/></svg>',
+      kr: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#fff"/><circle cx="9.5" cy="5" r="2.1" fill="#cd2e3a"/><path d="M9.5 5a2.1 2.1 0 0 1 0 2.1 2.1 2.1 0 0 0 0-4.2A2.1 2.1 0 0 1 9.5 5z" fill="#0047a0"/></svg>',
+      cn: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#de2910"/><path d="M3.1 1.5 3.55 2.85h1.4L3.85 3.7l.45 1.35L3.1 4.2 1.9 5.05 2.35 3.7 1.15 2.85h1.4z" fill="#ffde00"/></svg>',
+      hk: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#de2910"/><circle cx="9.5" cy="5" r="2.3" fill="#fff"/><circle cx="9.5" cy="5" r="1.1" fill="#de2910"/></svg>',
+      sg: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="5" fill="#ed2939"/><rect y="5" width="19" height="5" fill="#fff"/><circle cx="4.1" cy="2.5" r="1.35" fill="#fff"/><circle cx="4.55" cy="2.5" r="1.1" fill="#ed2939"/></svg>',
+      th: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#a51931"/><rect y="1.67" width="19" height="6.66" fill="#f4f5f8"/><rect y="3.33" width="19" height="3.34" fill="#2d2a4a"/></svg>',
+      ae: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="3.34" fill="#00732f"/><rect y="3.33" width="19" height="3.34" fill="#fff"/><rect y="6.66" width="19" height="3.34" fill="#000"/><rect width="4.4" height="10" fill="#ff0000"/></svg>',
+      in: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="3.34" fill="#ff9933"/><rect y="3.33" width="19" height="3.34" fill="#fff"/><rect y="6.66" width="19" height="3.34" fill="#138808"/><circle cx="9.5" cy="5" r="1.15" fill="none" stroke="#000080" stroke-width=".35"/></svg>',
+      au: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#012169"/><rect width="8" height="5" fill="#012169"/><path d="M0 0 8 5M8 0 0 5" stroke="#fff" stroke-width="1"/><path d="M4 0v5M0 2.5h8" stroke="#fff" stroke-width="1.5"/><path d="M4 0v5M0 2.5h8" stroke="#c8102e" stroke-width=".8"/><circle cx="13.4" cy="6.6" r=".55" fill="#fff"/><circle cx="15.6" cy="3.4" r=".4" fill="#fff"/><circle cx="12.2" cy="3.1" r=".35" fill="#fff"/></svg>',
+      nz: '<svg viewBox="0 0 19 10" aria-hidden="true"><rect width="19" height="10" fill="#012169"/><path d="M0 0 8 5M8 0 0 5" stroke="#fff" stroke-width="1"/><path d="M4 0v5M0 2.5h8" stroke="#fff" stroke-width="1.5"/><path d="M4 0v5M0 2.5h8" stroke="#c8102e" stroke-width=".8"/><circle cx="13.6" cy="3.2" r=".45" fill="#c8102e" stroke="#fff" stroke-width=".2"/><circle cx="15.5" cy="5.4" r=".45" fill="#c8102e" stroke="#fff" stroke-width=".2"/><circle cx="12.8" cy="6.8" r=".4" fill="#c8102e" stroke="#fff" stroke-width=".2"/></svg>',
+    };
     const CITY_BY_ID = {};
     CITY_REGIONS.forEach((group) => group.cities.forEach((city) => { CITY_BY_ID[city.id] = city; }));
     const cityMenu = document.getElementById('v21-city');
     const citySelect = document.getElementById('v21-city-select');
+    const cityPin = document.getElementById('v24-city-pin');
+    const cityPinDot = document.getElementById('v24-city-dot');
+    const cityPinFlag = cityPin ? cityPin.querySelector('.v24-flag') : null;
+    const cityPinName = cityPin ? cityPin.querySelector('.v24-name') : null;
+    const _cityPinNdc = new THREE.Vector3();
+    const _cityPinPos = new THREE.Vector3();
+    const _cityPinCam = new THREE.Vector3();
     const _cityC = new THREE.Vector3();
     const _cityP = new THREE.Vector3();
     const _cityUp = new THREE.Vector3();
@@ -4400,6 +4531,71 @@
       cityNav.t = 0;
       if (clearSelect !== false && citySelect) citySelect.value = '';
       cityNavSyncMenu();
+      cityPinHide();
+    }
+    function cityPinHide() {
+      if (cityPin) {
+        cityPin.classList.remove('is-on');
+        cityPin.hidden = true;
+        cityPin.dataset.city = '';
+      }
+      if (cityPinDot) {
+        cityPinDot.classList.remove('is-on');
+        cityPinDot.hidden = true;
+      }
+    }
+    function cityPinSet(city) {
+      if (!cityPin || !city) return;
+      if (cityPin.dataset.city === city.id) return;
+      cityPin.dataset.city = city.id;
+      if (cityPinName) cityPinName.textContent = city.name;
+      if (cityPinFlag) cityPinFlag.innerHTML = CITY_FLAG_SVG[city.cc] || '';
+      cityPin.setAttribute('aria-label', city.name);
+    }
+    function cityPinUpdate() {
+      const city = cityNavActive() && earthMesh && earthGroup.visible ? CITY_BY_ID[cityNav.id] : null;
+      if (!city || !cityPin) {
+        cityPinHide();
+        return;
+      }
+      cityPinSet(city);
+      citySurfaceWorld(city.lat, city.lon, _cityP);
+      earthCenter(_cityC);
+      _cityUp.subVectors(_cityP, _cityC).normalize();
+      _cityPinCam.subVectors(camera.position, _cityC).normalize();
+      const facing = _cityUp.dot(_cityPinCam);
+      _cityPinPos.copy(_cityP).addScaledVector(_cityUp, 0.28);
+      _cityPinNdc.copy(_cityPinPos).project(camera);
+      const onScreen = _cityPinNdc.z > -1 && _cityPinNdc.z < 1
+        && _cityPinNdc.x >= -1.08 && _cityPinNdc.x <= 1.08
+        && _cityPinNdc.y >= -1.08 && _cityPinNdc.y <= 1.08;
+      const blocked = facing < 0.06;
+      if (!onScreen || blocked) {
+        cityPin.classList.remove('is-on');
+        cityPin.hidden = true;
+        if (cityPinDot) {
+          cityPinDot.classList.remove('is-on');
+          cityPinDot.hidden = true;
+        }
+        return;
+      }
+      const w = webgl.domElement.clientWidth || window.innerWidth;
+      const h = webgl.domElement.clientHeight || window.innerHeight;
+      const x = (_cityPinNdc.x * 0.5 + 0.5) * w;
+      const y = (-_cityPinNdc.y * 0.5 + 0.5) * h;
+      const dist = camera.position.distanceTo(_cityP);
+      const scale = THREE.MathUtils.clamp(25.5 / Math.max(dist, 1), 0.72, 1.22);
+      cityPin.style.left = `${x}px`;
+      cityPin.style.top = `${y}px`;
+      cityPin.style.setProperty('--v24-pin-scale', scale.toFixed(3));
+      cityPin.hidden = false;
+      cityPin.classList.add('is-on');
+      if (cityPinDot) {
+        cityPinDot.style.left = `${x}px`;
+        cityPinDot.style.top = `${y}px`;
+        cityPinDot.hidden = false;
+        cityPinDot.classList.add('is-on');
+      }
     }
     function citySurfaceWorld(latDeg, lonDeg, out) {
       const lat = latDeg * THREE.MathUtils.DEG2RAD;
@@ -4593,6 +4789,7 @@
         celestial.named = cat.named || {};
         buildStarField(cat);
         buildConstellations(cons.constellations || []);
+        applyConstellationStarSizes(cons.constellations || []);
         buildStarLabels(cat);
         celestial.ready = true;
       })().catch((e) => {
@@ -9617,6 +9814,7 @@
       updateSurfaceBtn();
       cityNavUpdate(dt);
       updateCelestial(dt);
+      cityPinUpdate();
       updateIss();
       v15Update();
       v7Frame(dt);
@@ -12689,6 +12887,36 @@
         cities: CITY_REGIONS.flatMap((g) => g.cities.map((c) => c.id)),
       });
       window.__sky.citySelect = (id) => cityNavSelect(id);
+      window.__sky.cityPin = () => {
+        const city = cityNav.id ? CITY_BY_ID[cityNav.id] : null;
+        const pin = document.getElementById('v24-city-pin');
+        const dot = document.getElementById('v24-city-dot');
+        const aim = city ? window.__sky.cityAim(city.id) : null;
+        return {
+          id: city ? city.id : '',
+          name: city ? city.name : '',
+          cc: city ? city.cc : '',
+          visible: !!(pin && pin.classList.contains('is-on') && !pin.hidden),
+          label: pin ? (pin.querySelector('.v24-name') || {}).textContent || '' : '',
+          flag: !!(pin && pin.querySelector('.v24-flag svg')),
+          left: pin ? pin.style.left : '',
+          top: pin ? pin.style.top : '',
+          scale: pin ? pin.style.getPropertyValue('--v24-pin-scale') : '',
+          dot: !!(dot && dot.classList.contains('is-on') && !dot.hidden),
+          aim,
+        };
+      };
+      window.__sky.starSizeStats = () => {
+        if (!celestial.starPoints) return null;
+        const attr = celestial.starPoints.geometry.getAttribute('aSizeMul');
+        if (!attr) return null;
+        let full = 0; let small = 0;
+        for (let i = 0; i < attr.count; i += 1) {
+          if (attr.array[i] >= 0.99) full += 1;
+          else small += 1;
+        }
+        return { total: attr.count, constellation: full, background: small, backgroundMul: 0.75 };
+      };
       window.__sky.observerSky = (starName = 'Vega') => {
         const obs = skyObserver();
         const date = skyNow();
