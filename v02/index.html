@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <script>
     /* GitHub Pages caches HTML for 10 minutes. Compass logic is inline in this file,
        so a stale document would keep old heading code. Check a tiny build id and,
        only when it differs, reload once onto a versioned URL. Assets stay cacheable. */
     (function () {
-      var BUILD = '20261219-ipad1';
+      var BUILD = '20261219-ipad2';
       window.V02_BUILD = BUILD;
       try {
         fetch('/v02/assets/build-id.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
@@ -47,6 +47,9 @@
       left: 0; right: 0;
       background: transparent;
       border-bottom-color: rgba(255,255,255,.08);
+      padding-top: env(safe-area-inset-top, 0px);
+      padding-left: env(safe-area-inset-left, 0px);
+      padding-right: env(safe-area-inset-right, 0px);
     }
     body.is-v02 .site-nav a { color: rgba(232,230,224,.72); }
     body.is-v02 .site-nav a:hover,
@@ -920,6 +923,13 @@
     body.realm-space #v20-compass {
       top: calc(.7rem + env(safe-area-inset-top, 0px));
     }
+    /* SPACE keeps the city menu on the upper-right edge. The compass sits to its left. */
+    body.realm-space #v20-compass.is-available {
+      right: calc(.7rem + var(--v20-city-shift, 0px) + env(safe-area-inset-right, 0px));
+    }
+    body.realm-space #v20-compass-msg {
+      right: calc(.7rem + var(--v20-city-shift, 0px) + env(safe-area-inset-right, 0px));
+    }
     body:has(#season-intro) #v20-compass,
     body.rov-dive #v20-compass,
     body:has(#season-intro) #v20-compass-msg,
@@ -962,18 +972,23 @@
     #v21-city select:focus-visible { outline: 1px solid rgba(125,222,184,.7); outline-offset: 2px; }
     #v21-city select option,
     #v21-city select optgroup { color: #121722; background: #f4f2ec; }
-    #v20-compass.is-available + #v21-city {
-      right: calc(.7rem + 42px + .45rem + env(safe-area-inset-right, 0px));
-    }
     body:has(#season-intro) #v21-city,
     body.rov-dive #v21-city,
     body.realm-ocean #v21-city { display: none; }
+    @media (pointer: coarse) {
+      #v20-compass { width: 44px; height: 44px; }
+      #v21-city select { min-height: 44px; height: 44px; }
+    }
     @media (max-width: 640px) {
       #v21-city select {
         min-width: 7.4rem;
-        max-width: min(10.6rem, calc(100vw - 5.4rem));
+        max-width: min(10.6rem, calc(100vw - 5.8rem));
         font-size: 16px;
-        height: 40px;
+      }
+    }
+    @media (max-width: 640px) and (orientation: landscape) {
+      #v21-city select {
+        max-width: min(12.8rem, calc(100vw - 6.4rem));
       }
     }
   </style>
@@ -4285,6 +4300,14 @@
       cityMenu.classList.toggle('is-on', on);
       cityMenu.hidden = !on;
       if (!on && citySelect && citySelect.value && !cityNav.hold) citySelect.value = '';
+      v20SyncCityShift();
+    }
+    function v20SyncCityShift() {
+      const menu = document.getElementById('v21-city');
+      const on = !!(menu && menu.classList.contains('is-on') && !menu.hidden);
+      const width = on ? Math.ceil(menu.getBoundingClientRect().width) : 0;
+      const shift = width > 0 ? (width + 10) : 0;
+      document.documentElement.style.setProperty('--v20-city-shift', shift + 'px');
     }
     function cityNavReset(clearSelect) {
       if (cityNav.hold && earthMesh) cityLookToWorld();
@@ -8055,6 +8078,7 @@
       document.documentElement.style.setProperty('--v7-hdr', b > 0 && b < innerHeight * 0.3 ? Math.round(b) + 'px' : '3.25rem');
     }
     addEventListener('resize', v7SyncHeader);
+    addEventListener('resize', v20SyncCityShift);
     v7SyncHeader();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(v7SyncHeader);
 
@@ -12134,6 +12158,9 @@
       yawAgree: 0,
       screenDeg: 0,
       rejected: 0,
+      snapped: false,
+      sawOrient: false,
+      sawHeading: false,
     };
     const v20Btn = document.getElementById('v20-compass');
     const v20Msg = document.getElementById('v20-compass-msg');
@@ -12263,7 +12290,11 @@
     }
     function v20AcceptCompass(compassDeg, accuracy, rawAxes, now) {
       if (!Number.isFinite(compassDeg) || compassDeg < 0) return;
-      if (Number.isFinite(accuracy) && (accuracy < 0 || accuracy > 40)) return;
+      /* Apple reports -1 when the compass is uncalibrated. iPad readings are often
+         noisier than 40°, so that gate stays on the working iPhone path only. */
+      if (Number.isFinite(accuracy) && accuracy < 0) return;
+      if (!v20IsIPad() && Number.isFinite(accuracy) && accuracy > 40) return;
+      v20.sawHeading = true;
       /* Absolute heading is taken from the back vector once the phone is raised.
          A flat phone points the back at the ground, so compass yaw is held. */
       if (rawAxes.backHoriz < 0.42) return;
@@ -12333,7 +12364,17 @@
       v20.rawPitch = rawAxes.pitch;
       v20.poseReady = true;
       v20.lastOrientAt = now;
+      v20.sawOrient = true;
+      /* iPad alpha is relative to the pose at listener start. Do not drive the
+         camera from the previous manual yaw while absolute heading is unlocked. */
+      if (v20IsIPad() && !v20.northLocked) return;
       v20SetTargetFromPose();
+      if (v20IsIPad() && v20.northLocked && !v20.snapped && v20.hasTarget) {
+        look.yaw = v20.targetYaw;
+        look.pitch = lookPitchClamp(v20.targetPitch);
+        v20.snapped = true;
+        applyLookCamera();
+      }
     }
     function v20OnMotion(e) {
       if (!compassFollowOn || !e.rotationRate) return;
@@ -12348,6 +12389,7 @@
     }
     function v20ApplyGyro(dt) {
       if (!v20.gyro || !v20.poseReady) return;
+      if (v20IsIPad() && !v20.northLocked) return;
       if (performance.now() - v20.lastGyroAt > 240) return;
       /* rotationRate is device-frame angular velocity, not an Euler-angle derivative.
          beta turns around x, gamma around y, alpha around z. */
@@ -12364,6 +12406,7 @@
     }
     function v20UpdateCompassLook(dt) {
       if (!compassFollowOn || !v20.hasTarget || realmTravel.active || cityNav.flying) return;
+      if (v20IsIPad() && !v20.northLocked) return;
       v20ApplyGyro(Math.min(dt, 0.05));
       const a = 1 - Math.exp(-Math.max(dt, 0) / v20.tau);
       look.yaw = v20WrapPi(look.yaw + v20WrapPi(v20.targetYaw - look.yaw) * a);
@@ -12379,6 +12422,18 @@
     }
     function v20OnScreenChange() {
       v20.screenDeg = v20ScreenAngle();
+      if (!compassFollowOn || !v20IsIPad()) return;
+      /* A rotation changes the fresh sensor frame. Drop the previous lock and
+         wait for a new heading before moving the camera again. */
+      v20.northLocked = false;
+      v20.northOffset = 0;
+      v20.compassFacing = null;
+      v20.compassPending = null;
+      v20.wantedFacing = null;
+      v20.absolute = false;
+      v20.snapped = false;
+      v20.hasTarget = false;
+      v20.poseReady = false;
     }
     function v20ResetFollowState() {
       v20.hasTarget = false;
@@ -12395,6 +12450,9 @@
       v20.relYaw0 = 0;
       v20.lookYaw0 = look.yaw;
       v20.screenDeg = v20ScreenAngle();
+      v20.snapped = false;
+      v20.sawOrient = false;
+      v20.sawHeading = false;
     }
     function v20Stop(keepButton) {
       compassFollowOn = false;
@@ -12429,8 +12487,11 @@
       v20.watch = setTimeout(() => {
         v20.watch = 0;
         if (compassFollowOn && !v20.hasTarget) {
+          const iPadWait = v20IsIPad() && v20.sawOrient && !v20.northLocked;
           v20Stop(false);
-          v20ShowSensorMessage('No motion or orientation data arrived. Allow motion access for this site in Safari, then tap the compass again.');
+          v20ShowSensorMessage(iPadWait
+            ? 'The iPad compass heading is not ready yet. Hold the iPad upright, move it in a figure eight if the compass needs calibration, then tap the compass again.'
+            : 'No motion or orientation data arrived. Allow motion access for this site in Safari, then tap the compass again.');
         }
       }, 4000);
     }
