@@ -10,6 +10,7 @@
  .v23-nav-panel{position:absolute;right:0;top:calc(100% + .2rem);min-width:11.5rem;padding:.35rem;border:1px solid var(--border-strong);background:var(--bg-elevated);display:none;flex-direction:column;gap:.15rem;z-index:60}
  .v23-nav-more[open] .v23-nav-panel{display:flex}
  .v23-nav-panel a{min-height:44px;padding:0 .75rem}
+ .resume-nav-linkedin{font-size:.82em;letter-spacing:.06em;color:var(--text-muted);font-weight:500}
  @media(max-width:900px){.v23-nav-wide{display:none!important}.v23-nav-more{display:block}}
  @media(max-width:820px){:root{--pad:12px}}
  body.is-resume{padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}
