@@ -8,7 +8,7 @@
        so a stale document would keep old heading code. Check a tiny build id and,
        only when it differs, reload once onto a versioned URL. Assets stay cacheable. */
     (function () {
-      var BUILD = '20261219-ipad2';
+      var BUILD = '20261219-spacepos';
       window.V02_BUILD = BUILD;
       try {
         fetch('/v02/assets/build-id.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
@@ -43,7 +43,7 @@
     }
     body.is-v02 .site-header {
       position: fixed;
-      z-index: 20;
+      z-index: 50;
       left: 0; right: 0;
       background: transparent;
       border-bottom-color: rgba(255,255,255,.08);
@@ -93,7 +93,7 @@
       display: flex;
       justify-content: space-between;
       gap: 1rem;
-      padding: 0 clamp(1rem, 3vw, 2rem);
+      padding: 0 calc(clamp(1rem, 3vw, 2rem) + env(safe-area-inset-right, 0px)) 0 calc(clamp(1rem, 3vw, 2rem) + env(safe-area-inset-left, 0px));
       pointer-events: none;
       font-size: .68rem;
       letter-spacing: .14em;
@@ -110,7 +110,7 @@
       align-items: end;
       flex-wrap: wrap;
       gap: .75rem;
-      padding: 1rem clamp(1rem, 3vw, 2rem) 1.25rem;
+      padding: 1rem calc(clamp(1rem, 3vw, 2rem) + env(safe-area-inset-right, 0px)) calc(1.25rem + env(safe-area-inset-bottom, 0px)) calc(clamp(1rem, 3vw, 2rem) + env(safe-area-inset-left, 0px));
       pointer-events: none;
     }
     .hud-bottom .btns { display: flex; gap: .5rem; pointer-events: auto; }
@@ -671,10 +671,62 @@
     body.is-v02 .site-nav { text-transform: none; font-size: 1.5rem; letter-spacing: .1em; gap: .5rem 1.1rem; }
     body.is-v02 .site-nav a { font-family: 'IBM Plex Sans Condensed', 'IBM Plex Sans', sans-serif; font-weight: 500; }
     @media (max-width: 640px) { body.is-v02 .site-nav { font-size: 1.25rem; letter-spacing: .08em; } }
+    body.is-v02 .site-nav { align-items: center; }
+    body.is-v02 .site-nav a,
+    body.is-v02 .v23-nav-more summary {
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+    }
+    .v23-nav-more { display: none; position: relative; margin-left: .15rem; }
+    .v23-nav-more summary {
+      list-style: none;
+      cursor: pointer;
+      min-width: 44px;
+      padding: 0 .15rem;
+      color: rgba(232,230,224,.82);
+      font-family: 'IBM Plex Sans Condensed', 'IBM Plex Sans', sans-serif;
+      font-weight: 500;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .v23-nav-more summary::-webkit-details-marker { display: none; }
+    .v23-nav-more[open] summary { color: #fff; }
+    .v23-nav-panel {
+      position: absolute;
+      right: 0;
+      top: calc(100% + .2rem);
+      min-width: 11.5rem;
+      padding: .35rem;
+      border: 1px solid rgba(255,255,255,.16);
+      border-radius: 10px;
+      background: rgba(8,12,22,.94);
+      box-shadow: 0 10px 28px rgba(0,0,0,.4);
+      display: none;
+      flex-direction: column;
+      gap: .15rem;
+      z-index: 60;
+    }
+    .v23-nav-more[open] .v23-nav-panel { display: flex; }
+    .v23-nav-panel a {
+      min-height: 44px;
+      padding: 0 .75rem;
+      border-radius: 8px;
+      color: rgba(242,240,234,.9);
+      text-decoration: none;
+    }
+    .v23-nav-panel a:hover,
+    .v23-nav-panel a:focus-visible { color: #fff; background: rgba(255,255,255,.06); }
+    @media (max-width: 900px) {
+      body.is-v02 .v23-nav-wide { display: none !important; }
+      body.is-v02 .v23-nav-more { display: block; }
+    }
+    body.v22-mobile-sky .v23-nav-wide { display: none !important; }
+    body.v22-mobile-sky .v23-nav-more { display: block; }
+    body.v22-mobile-sky .site-nav { font-size: 1.15rem; letter-spacing: .06em; gap: .35rem .7rem; }
 
     /* 12 · top-right status text removed from view (kept only as a screen-reader live region) */
     .v7-sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-    .hud { top: calc(var(--v7-hdr, 3.25rem) + .55rem); justify-content: flex-start; }
+    .hud { top: calc(var(--v7-hdr, calc(3.25rem + env(safe-area-inset-top, 0px))) + .55rem); justify-content: flex-start; }
     /* 7 · "Hawaiʻi Sky" + live Honolulu weather box */
     .v7-sky { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; }
     .v7-sky-title b { color: #7ddeb8; font-weight: 600; }
@@ -708,6 +760,23 @@
       #wx-box { min-width: 0; max-width: 12.5rem; padding: .45rem .55rem .5rem; font-size: .66rem; }
       #wx-box .wx-temp { font-size: 1.1rem; }
     }
+    body.v22-mobile-sky .v7-sky-title { display: none; }
+    body.v22-mobile-sky #wx-box {
+      min-width: 0;
+      max-width: min(10.6rem, calc(50vw - 3.7rem - env(safe-area-inset-left, 0px)));
+      padding: .38rem .5rem .42rem;
+      font-size: .68rem;
+    }
+    body.v22-mobile-sky #wx-box .wx-date { font-size: .58rem; letter-spacing: .08em; }
+    body.v22-mobile-sky #wx-box .wx-main { margin: .12rem 0 0; gap: .38rem; flex-wrap: wrap; }
+    body.v22-mobile-sky #wx-box .wx-temp { font-size: 1.12rem; }
+    body.v22-mobile-sky #wx-box .wx-temp small { display: none; }
+    body.v22-mobile-sky #wx-box .wx-cond { font-size: .72rem; }
+    body.v22-mobile-sky #wx-box .wx-grid,
+    body.v22-mobile-sky #wx-box .wx-foot { display: none; }
+    body.v22-mobile-sky #wx-box[data-state="stale"] .wx-main { display: flex; }
+    body.v22-mobile-sky .hud-bottom .v7-contact { display: none; }
+    body.v22-mobile-sky .hud-bottom button#v7-gallery-toggle { min-height: 44px; }
 
     /* 9 · no centre hero text */
     .ref-note { display: none !important; }
@@ -828,14 +897,15 @@
       opacity: 0; visibility: hidden; pointer-events: none;
     }
     @media (max-width: 640px) {
-      #v8-dive-dock .realm-portal.is-docked .portal-disc { width: 42px; height: 42px; }
+      #v8-dive-dock .realm-portal.is-docked .portal-disc { width: 44px; height: 44px; }
       #v8-dive-dock .realm-portal.is-docked .portal-label { font-size: .56rem; }
     }
 
     /* ════════════════════ v12 — SPACE fixed screen button, top centre (DIVE stays in the v8 bottom-centre dock) ════════════════════ */
     #v12-space-dock {
-      position: fixed; z-index: 31; left: 50%;
-      top: calc(var(--v7-hdr, 3.25rem) + .55rem + env(safe-area-inset-top, 0px));
+      position: fixed; z-index: 31;
+      left: calc(50% + (env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / 2);
+      top: calc(var(--v7-hdr, calc(3.25rem + env(safe-area-inset-top, 0px))) + .55rem);
       transform: translateX(-50%);
       display: flex; justify-content: center;
       pointer-events: none;
@@ -867,15 +937,16 @@
     /* hidden while the Christmas intro page is showing (it is removed from the DOM when the visitor enters) */
     body:has(#season-intro) #v8-dive-dock, body:has(#season-intro) #v12-space-dock { opacity: 0; visibility: hidden; pointer-events: none; }
     @media (max-width: 640px) {
-      #v12-space-dock .realm-portal.is-docked .portal-disc { width: 42px; height: 42px; }
+      #v12-space-dock .realm-portal.is-docked .portal-disc { width: 44px; height: 44px; }
       #v12-space-dock .realm-portal.is-docked .portal-label { font-size: .56rem; }
     }
+    body.v22-mobile-sky #v12-space-dock .realm-portal.is-docked .portal-disc { width: 44px; height: 44px; }
 
     /* v20 · mobile compass camera follow */
     #v20-compass {
       position: fixed;
       z-index: 40;
-      top: calc(var(--v7-hdr, 3.25rem) + .55rem + env(safe-area-inset-top, 0px));
+      top: calc(var(--v7-hdr, calc(3.25rem + env(safe-area-inset-top, 0px))) + .55rem);
       right: calc(.7rem + env(safe-area-inset-right, 0px));
       width: 42px;
       height: 42px;
@@ -902,7 +973,7 @@
     #v20-compass-msg {
       position: fixed;
       z-index: 42;
-      top: calc(var(--v7-hdr, 3.25rem) + 3.35rem + env(safe-area-inset-top, 0px));
+      top: calc(var(--v7-hdr, calc(3.25rem + env(safe-area-inset-top, 0px))) + 3.35rem);
       right: calc(.7rem + env(safe-area-inset-right, 0px));
       width: min(16.5rem, calc(100vw - 1.4rem));
       margin: 0;
@@ -999,6 +1070,17 @@
       <a href="/v02/" aria-current="page">Home</a>
       <span class="sep" aria-hidden="true">|</span>
       <a href="/v02/resume/">Resume</a>
+      <span class="sep v23-nav-wide" aria-hidden="true">|</span>
+      <a class="v23-nav-wide" href="mailto:oshigoto4jun@gmail.com">Contact Info</a>
+      <span class="sep v23-nav-wide" aria-hidden="true">|</span>
+      <a class="v23-nav-wide" href="https://www.linkedin.com/in/junnagaoka3d/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+      <details class="v23-nav-more">
+        <summary>Menu</summary>
+        <div class="v23-nav-panel">
+          <a href="mailto:oshigoto4jun@gmail.com">Contact Info</a>
+          <a href="https://www.linkedin.com/in/junnagaoka3d/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+        </div>
+      </details>
     </nav>
   </header>
   <button type="button" id="v20-compass" hidden aria-pressed="false" aria-label="Turn on compass camera follow" title="Compass camera">
@@ -8383,7 +8465,9 @@
       if (!wxBox) return;
       const now = Date.now();
       const set = (sel, v) => { const el = wxBox.querySelector(sel); if (el) el.textContent = v; };
-      set('.wx-date', hstFmt(now, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) + ' · HST');
+      set('.wx-date', v22MobileSky
+        ? hstFmt(now, { weekday: 'short', month: 'short', day: 'numeric' })
+        : hstFmt(now, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) + ' · HST');
       const d = wx.data;
       const fresh = d && now - wx.fetchedAt < V7_WX_FRESH_MS;
       wx.state = fresh ? 'live' : d ? 'stale' : (wx.lastError ? 'unavailable' : 'loading');
@@ -8966,16 +9050,14 @@
       ['pointerdown', 'pointerup', 'pointermove', 'pointercancel', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'touchmove', 'wheel', 'dblclick']
         .forEach((type) => dock.addEventListener(type, (e) => e.stopPropagation(), { passive: true }));
     });
-    /** v12 · SPACE top-centre placement: just under the Home / Resume header when that band is free (desktop); on
-     *  narrow screens the left weather panel reaches past the centre, so the dock drops just below that panel —
-     *  still top-centre, never overlapping the header nav, weather box, snow counter or any other HUD element.
-     *  No CSS transition on top, so the un-offset rect is measured exactly. */
+    /** v12 · SPACE stays top-centre, just under the header. If a HUD element still collides, the dock drops
+     *  just below it. No CSS transition on top, so the un-offset rect is measured exactly. */
     function v12PlaceSpaceDock() {
       if (!v12SpaceDock) return;
       v12SpaceDock.style.top = '';
       const d = v12SpaceDock.getBoundingClientRect();
       if (!d.width || getComputedStyle(v12SpaceDock).visibility === 'hidden') return;
-      const others = [...document.querySelectorAll('.site-header .site-nav > *, #wx-box, .v7-sky-title, #season-score, #v7-fullmoon.is-on')]
+      const others = [...document.querySelectorAll('.site-header .site-nav > *, #wx-box, .v7-sky-title, #season-score, #v7-fullmoon.is-on, #v20-compass.is-available')]
         .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
       const pad = 8;
       const hits = (top) => others.filter((r) => d.left < r.right + pad && d.right > r.left - pad && top < r.bottom + pad && top + d.height > r.top - pad);
