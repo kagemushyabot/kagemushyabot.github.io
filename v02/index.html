@@ -8,7 +8,7 @@
        so a stale document would keep old heading code. Check a tiny build id and,
        only when it differs, reload once onto a versioned URL. Assets stay cacheable. */
     (function () {
-      var BUILD = '20261219-mobilehud';
+      var BUILD = '20261219-navlinks';
       window.V02_BUILD = BUILD;
       try {
         fetch('/v02/assets/build-id.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
@@ -760,6 +760,13 @@
     body.v22-mobile-sky .v23-nav-wide { display: none !important; }
     body.v22-mobile-sky .v23-nav-more { display: block; }
     body.v22-mobile-sky .site-nav { font-size: 1.15rem; letter-spacing: .06em; gap: .35rem .7rem; }
+    /* Homepage desktop keeps Home and Resume only. Contact Info and LinkedIn stay in the mobile Menu. */
+    body.is-v02 .site-nav .v23-nav-wide { display: none !important; }
+    body.v22-mobile-sky .v23-nav-panel a,
+    body.v02-touch-play .v23-nav-panel a {
+      font-size: .95rem;
+      letter-spacing: .04em;
+    }
 
     /* 12 · top-right status text removed from view (kept only as a screen-reader live region) */
     .v7-sr-only { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
