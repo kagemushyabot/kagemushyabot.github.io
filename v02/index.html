@@ -8,7 +8,7 @@
        so a stale document would keep old heading code. Check a tiny build id and,
        only when it differs, reload once onto a versioned URL. Assets stay cacheable. */
     (function () {
-      var BUILD = '20261220-camlift';
+      var BUILD = '20261219-navlinks';
       window.V02_BUILD = BUILD;
       try {
         fetch('/v02/assets/build-id.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
@@ -1677,16 +1677,6 @@
       return SPHERE_CENTER.clone().add(o);
     }
 
-    /* Homepage camera sits slightly above the gallery hub and looks down at the
-       same Demo Reel center. SPACE, DIVE, plates, and the hub itself stay put. */
-    const HUB_CAM_LIFT = 0.20;
-    function hubCameraHome(out = new THREE.Vector3()) {
-      return out.copy(SPHERE_CENTER).setY(SPHERE_CENTER.y + HUB_CAM_LIFT);
-    }
-    function hubDefaultPitch() {
-      return Math.atan2(-HUB_CAM_LIFT, Math.max(plateDistance(), 1e-3));
-    }
-
     const cityNav = {
       hold: false,
       follow: false,
@@ -2141,7 +2131,7 @@
       SPHERE_CENTER.set(0, CAM_Y, 0);
       sphereHub.position.copy(SPHERE_CENTER);
       if (!realmTravel.active && realmMode === 'hub') {
-        cameraHome.copy(hubCameraHome());
+        cameraHome.copy(SPHERE_CENTER);
       } else if (!realmTravel.active) {
         cameraHome.copy(realmWorldPos(realmMode));
       }
@@ -2459,7 +2449,7 @@
       if (realmTravel.active || nextMode === realmMode) return;
       const from = (cityNav.hold && realmMode === 'space' ? camera.position.clone() : cameraHome.clone());
       cityNavReset(false);
-      const to = nextMode === 'hub' ? hubCameraHome() : realmWorldPos(nextMode);
+      const to = realmWorldPos(nextMode);
       const fromCfg = realmLook(realmMode);
       const toCfg = realmLook(nextMode);
       realmTravel.active = true;
@@ -2475,7 +2465,7 @@
       realmTravel.yawFrom = look.yaw;
       realmTravel.pitchTo = nextMode === 'ocean' ? -0.24
         : nextMode === 'space' ? SPACE_ARRIVAL_PITCH
-          : hubDefaultPitch();
+          : 0;
       /* Space → hub: swing back to face the demoreel (N) while descending. */
       const yawWrap = Math.atan2(Math.sin(look.yaw), Math.cos(look.yaw));
       realmTravel.yawFrom = yawWrap;
@@ -2585,10 +2575,10 @@
       if (u >= 1) {
         realmTravel.active = false;
         realmMode = realmTravel.nextMode;
-        cameraHome.copy(realmMode === 'hub' ? hubCameraHome() : realmTravel.to);
+        cameraHome.copy(realmTravel.to);
         camera.fov = 58;
         camera.updateProjectionMatrix();
-        look.pitch = realmMode === 'hub' ? hubDefaultPitch() : realmTravel.pitchTo;
+        look.pitch = realmTravel.pitchTo;
         look.yaw = realmTravel.yawTo;
         applyLookCamera();
         applyRealmPresentation(realmMode);
@@ -2627,8 +2617,7 @@
     function finishStream() {
       phase = 'ready';
       realmMode = 'hub';
-      cameraHome.copy(hubCameraHome());
-      look.pitch = hubDefaultPitch();
+      cameraHome.copy(SPHERE_CENTER);
       applyLookCamera();
       applyRealmPresentation('hub');
       layoutPortalsForRealm();
@@ -2640,10 +2629,10 @@
 
     function startStream() {
       look.yaw = 0;
-      look.pitch = hubDefaultPitch();
+      look.pitch = 0;
       realmMode = 'hub';
       realmTravel.active = false;
-      cameraHome.copy(hubCameraHome());
+      cameraHome.copy(SPHERE_CENTER);
       document.body.classList.remove('realm-ocean', 'realm-space');
       clearPortals();
       weatherGroup.visible = true;
@@ -2655,8 +2644,6 @@
       worldScene.fog = new THREE.FogExp2(lastSkyHorizon, lastSkyFogDens);
       applyLookCamera();
       buildGallery();
-      look.pitch = hubDefaultPitch();
-      applyLookCamera();
       streamTime = 0;
       refNote.classList.remove('is-on');
       setInteractionReady(false);
