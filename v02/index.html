@@ -8,7 +8,7 @@
        so a stale document would keep old heading code. Check a tiny build id and,
        only when it differs, reload once onto a versioned URL. Assets stay cacheable. */
     (function () {
-      var BUILD = '20261219-navlinks';
+      var BUILD = '20261221-livecam';
       window.V02_BUILD = BUILD;
       try {
         fetch('/v02/assets/build-id.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
@@ -773,7 +773,42 @@
     .hud { top: calc(var(--v7-hdr, calc(3.25rem + env(safe-area-inset-top, 0px))) + .55rem); justify-content: flex-start; }
     /* 7 · "Hawaiʻi Sky" + live Honolulu weather box */
     .v7-sky { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; }
+    .v7-sky-title {
+      display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .5rem;
+      max-width: min(24rem, calc(50vw - 3.6rem - env(safe-area-inset-left, 0px)));
+      pointer-events: none;
+    }
     .v7-sky-title b { color: #7ddeb8; font-weight: 600; }
+    a.v7-live-cam {
+      pointer-events: auto; touch-action: manipulation;
+      display: inline-flex; align-items: center; gap: .32rem;
+      min-height: 28px; max-width: 100%;
+      padding: .16rem .48rem .16rem .4rem;
+      border: 1px solid rgba(125,222,184,.58);
+      border-radius: 999px;
+      background: rgba(8,16,28,.78);
+      color: #f4f2ec;
+      text-decoration: none;
+      text-transform: none;
+      text-shadow: none;
+      letter-spacing: .01em;
+      font: 600 .68rem/1 'IBM Plex Sans Condensed', 'IBM Plex Sans', sans-serif;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(0,0,0,.28);
+      -webkit-tap-highlight-color: transparent;
+    }
+    a.v7-live-cam:hover, a.v7-live-cam:focus-visible {
+      color: #fff; border-color: #7ddeb8; background: rgba(14,36,30,.92);
+    }
+    a.v7-live-cam:focus-visible { outline: 1px solid rgba(125,222,184,.85); outline-offset: 2px; }
+    a.v7-live-cam .v7-live-dot {
+      width: .42rem; height: .42rem; border-radius: 50%; flex: none;
+      background: #ff4b4b; box-shadow: 0 0 0 2px rgba(255,75,75,.28);
+    }
+    a.v7-live-cam svg { width: .72rem; height: .72rem; flex: none; }
+    @media (max-width: 820px), (pointer: coarse) {
+      a.v7-live-cam { min-height: 44px; padding: .2rem .58rem .2rem .46rem; font-size: .72rem; }
+    }
     #wx-box {
       pointer-events: none;
       min-width: 12.5rem; max-width: 15.5rem;
@@ -805,7 +840,7 @@
       #wx-box .wx-temp { font-size: 1.1rem; }
     }
     body.v22-mobile-sky .v7-sky-title,
-    body.v02-touch-play .v7-sky-title { display: block; }
+    body.v02-touch-play .v7-sky-title { display: flex; }
     body.v22-mobile-sky .v7-sky-title b,
     body.v02-touch-play .v7-sky-title b { font-weight: 600; }
     body.v22-mobile-sky #wx-box {
@@ -1207,7 +1242,7 @@
 
   <div class="hud">
     <div class="v7-sky">
-      <div class="v7-sky-title"><b>Hawaiʻi Sky</b></div>
+      <div class="v7-sky-title"><b>Hawaiʻi Sky</b><a class="v7-live-cam" href="https://www.youtube.com/watch?v=WIUg8wzhq1g" target="_blank" rel="noopener noreferrer" aria-label="Hawaii Live CAM, opens the YouTube live camera in a new tab"><span class="v7-live-dot" aria-hidden="true"></span>Hawaii Live CAM<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5h5v5"/><path d="M19 5 10 14"/><path d="M19 13v6H5V5h6"/></svg></a></div>
       <div id="wx-box" data-state="loading" aria-live="polite" aria-label="Current Honolulu weather">
         <div class="wx-date"></div>
         <div class="wx-main"><span class="wx-temp"><span class="wx-temp-v">—</span><small class="wx-temp-c"></small></span><span class="wx-cond">—</span></div>
