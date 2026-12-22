@@ -1,0 +1,811 @@
+{
+  "creator": "NOIRLab",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "copyrightUrl": "https://noirlab.edu/public/copyright/",
+  "changes": "Each outline is rotated, uniformly scaled, and placed so its stars match the website constellation stars. The artwork itself is not redrawn.",
+  "illustrations": [
+    {
+      "id": "And",
+      "file": "And.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/andromeda-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/andromeda-outline/"
+    },
+    {
+      "id": "Ant",
+      "file": "Ant.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/antlia-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/antlia-outline/"
+    },
+    {
+      "id": "Aps",
+      "file": "Aps.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/apus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/apus-outline/"
+    },
+    {
+      "id": "Aqr",
+      "file": "Aqr.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/aquarius-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/aquarius-outline/"
+    },
+    {
+      "id": "Aql",
+      "file": "Aql.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/aquila-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/aquila-outline/"
+    },
+    {
+      "id": "Ara",
+      "file": "Ara.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/ara-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/ara-outline/"
+    },
+    {
+      "id": "Ari",
+      "file": "Ari.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/aries-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/aries-outline/"
+    },
+    {
+      "id": "Aur",
+      "file": "Aur.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/auriga-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/auriga-outline/"
+    },
+    {
+      "id": "Boo",
+      "file": "Boo.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/bootes-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/bootes-outline/"
+    },
+    {
+      "id": "Cae",
+      "file": "Cae.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/caelum-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/caelum-outline/"
+    },
+    {
+      "id": "Cam",
+      "file": "Cam.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/camelopardalis-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/camelopardalis-outline/"
+    },
+    {
+      "id": "Cnc",
+      "file": "Cnc.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/cancer-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/cancer-outline/"
+    },
+    {
+      "id": "CVn",
+      "file": "CVn.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/canesvenatici-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/canesvenatici-outline/"
+    },
+    {
+      "id": "CMa",
+      "file": "CMa.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/canismajor-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/canismajor-outline/"
+    },
+    {
+      "id": "CMi",
+      "file": "CMi.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/canisminor-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/canisminor-outline/"
+    },
+    {
+      "id": "Cap",
+      "file": "Cap.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/capricornus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/capricornus-outline/"
+    },
+    {
+      "id": "Car",
+      "file": "Car.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/carina-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/carina-outline/"
+    },
+    {
+      "id": "Cas",
+      "file": "Cas.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/cassiopeia-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/cassiopeia-outline/"
+    },
+    {
+      "id": "Cen",
+      "file": "Cen.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/centaurus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/centaurus-outline/"
+    },
+    {
+      "id": "Cep",
+      "file": "Cep.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/cepheus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/cepheus-outline/"
+    },
+    {
+      "id": "Cet",
+      "file": "Cet.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/cetus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/cetus-outline/"
+    },
+    {
+      "id": "Cha",
+      "file": "Cha.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/chamaeleon-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/chamaeleon-outline/"
+    },
+    {
+      "id": "Cir",
+      "file": "Cir.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/circinus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/circinus-outline/"
+    },
+    {
+      "id": "Col",
+      "file": "Col.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/columba-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/columba-outline/"
+    },
+    {
+      "id": "Com",
+      "file": "Com.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/comaberenices-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/comaberenices-outline/"
+    },
+    {
+      "id": "CrA",
+      "file": "CrA.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/coronaaustralis-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/coronaaustralis-outline/"
+    },
+    {
+      "id": "CrB",
+      "file": "CrB.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/coronaborealis-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/coronaborealis-outline/"
+    },
+    {
+      "id": "Crv",
+      "file": "Crv.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/corvus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/corvus-outline/"
+    },
+    {
+      "id": "Crt",
+      "file": "Crt.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/crater-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/crater-outline/"
+    },
+    {
+      "id": "Cru",
+      "file": "Cru.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/crux-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/crux-outline/"
+    },
+    {
+      "id": "Cyg",
+      "file": "Cyg.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/cygnus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/cygnus-outline/"
+    },
+    {
+      "id": "Del",
+      "file": "Del.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/delphinus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/delphinus-outline/"
+    },
+    {
+      "id": "Dor",
+      "file": "Dor.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/dorado-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/dorado-outline/"
+    },
+    {
+      "id": "Dra",
+      "file": "Dra.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/draco-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/draco-outline/"
+    },
+    {
+      "id": "Equ",
+      "file": "Equ.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/equuleus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/equuleus-outline/"
+    },
+    {
+      "id": "Eri",
+      "file": "Eri.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/eridanus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/eridanus-outline/"
+    },
+    {
+      "id": "For",
+      "file": "For.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/fornax-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/fornax-outline/"
+    },
+    {
+      "id": "Gem",
+      "file": "Gem.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/gemini-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/gemini-outline/"
+    },
+    {
+      "id": "Gru",
+      "file": "Gru.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/grus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/grus-outline/"
+    },
+    {
+      "id": "Her",
+      "file": "Her.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/hercules-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/hercules-outline/"
+    },
+    {
+      "id": "Hor",
+      "file": "Hor.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/horologium-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/horologium-outline/"
+    },
+    {
+      "id": "Hya",
+      "file": "Hya.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/hydra-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/hydra-outline/"
+    },
+    {
+      "id": "Hyi",
+      "file": "Hyi.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/hydrus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/hydrus-outline/"
+    },
+    {
+      "id": "Ind",
+      "file": "Ind.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/indus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/indus-outline/"
+    },
+    {
+      "id": "Lac",
+      "file": "Lac.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/lacerta-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/lacerta-outline/"
+    },
+    {
+      "id": "Leo",
+      "file": "Leo.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/leo-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/leo-outline/"
+    },
+    {
+      "id": "LMi",
+      "file": "LMi.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/leominor-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/leominor-outline/"
+    },
+    {
+      "id": "Lep",
+      "file": "Lep.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/lepus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/lepus-outline/"
+    },
+    {
+      "id": "Lib",
+      "file": "Lib.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/libra-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/libra-outline/"
+    },
+    {
+      "id": "Lup",
+      "file": "Lup.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/lupus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/lupus-outline/"
+    },
+    {
+      "id": "Lyn",
+      "file": "Lyn.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/lynx-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/lynx-outline/"
+    },
+    {
+      "id": "Lyr",
+      "file": "Lyr.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/lyra-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/lyra-outline/"
+    },
+    {
+      "id": "Men",
+      "file": "Men.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/mensa-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/mensa-outline/"
+    },
+    {
+      "id": "Mic",
+      "file": "Mic.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/microscopium-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/microscopium-outline/"
+    },
+    {
+      "id": "Mon",
+      "file": "Mon.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/monoceros-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/monoceros-outline/"
+    },
+    {
+      "id": "Mus",
+      "file": "Mus.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/musca-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/musca-outline/"
+    },
+    {
+      "id": "Nor",
+      "file": "Nor.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/norma-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/norma-outline/"
+    },
+    {
+      "id": "Oct",
+      "file": "Oct.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/octans-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/octans-outline/"
+    },
+    {
+      "id": "Oph",
+      "file": "Oph.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/ophiuchus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/ophiuchus-outline/"
+    },
+    {
+      "id": "Ori",
+      "file": "Ori.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/orion-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/orion-outline/"
+    },
+    {
+      "id": "Pav",
+      "file": "Pav.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/pavo-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/pavo-outline/"
+    },
+    {
+      "id": "Peg",
+      "file": "Peg.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/pegasus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/pegasus-outline/"
+    },
+    {
+      "id": "Per",
+      "file": "Per.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/perseus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/perseus-outline/"
+    },
+    {
+      "id": "Phe",
+      "file": "Phe.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/phoenix-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/phoenix-outline/"
+    },
+    {
+      "id": "Pic",
+      "file": "Pic.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/pictor-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/pictor-outline/"
+    },
+    {
+      "id": "Psc",
+      "file": "Psc.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/pisces-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/pisces-outline/"
+    },
+    {
+      "id": "PsA",
+      "file": "PsA.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/piscis-austrinus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/piscis-austrinus-outline/"
+    },
+    {
+      "id": "Pup",
+      "file": "Pup.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/puppis-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/puppis-outline/"
+    },
+    {
+      "id": "Pyx",
+      "file": "Pyx.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/pyxis-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/pyxis-outline/"
+    },
+    {
+      "id": "Ret",
+      "file": "Ret.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/reticulum-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/reticulum-outline/"
+    },
+    {
+      "id": "Sge",
+      "file": "Sge.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/sagitta-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/sagitta-outline/"
+    },
+    {
+      "id": "Sgr",
+      "file": "Sgr.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/sagittarius-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/sagittarius-outline/"
+    },
+    {
+      "id": "Sco",
+      "file": "Sco.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/scorpius-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/scorpius-outline/"
+    },
+    {
+      "id": "Scl",
+      "file": "Scl.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/sculptor-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/sculptor-outline/"
+    },
+    {
+      "id": "Sct",
+      "file": "Sct.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/scutum-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/scutum-outline/"
+    },
+    {
+      "id": "Ser",
+      "file": "Ser.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/serpens-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/serpens-outline/"
+    },
+    {
+      "id": "Sex",
+      "file": "Sex.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/sextans-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/sextans-outline/"
+    },
+    {
+      "id": "Tau",
+      "file": "Tau.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/taurus-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/taurus-outline/"
+    },
+    {
+      "id": "Tel",
+      "file": "Tel.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/telescopium-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/telescopium-outline/"
+    },
+    {
+      "id": "Tri",
+      "file": "Tri.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/triangulum-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/triangulum-outline/"
+    },
+    {
+      "id": "TrA",
+      "file": "TrA.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/triangulum-australe-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/triangulum-australe-outline/"
+    },
+    {
+      "id": "Tuc",
+      "file": "Tuc.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/tucana-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/tucana-outline/"
+    },
+    {
+      "id": "UMa",
+      "file": "UMa.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/ursa-major-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/ursa-major-outline/"
+    },
+    {
+      "id": "UMi",
+      "file": "UMi.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/ursa-minor-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/ursa-minor-outline/"
+    },
+    {
+      "id": "Vel",
+      "file": "Vel.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/vela-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/vela-outline/"
+    },
+    {
+      "id": "Vir",
+      "file": "Vir.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/virgo-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/virgo-outline/"
+    },
+    {
+      "id": "Vol",
+      "file": "Vol.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/volans-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/volans-outline/"
+    },
+    {
+      "id": "Vul",
+      "file": "Vul.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/vulpecula-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/vulpecula-outline/"
+    },
+    {
+      "id": "Ser-cauda",
+      "file": "Ser-cauda.svg",
+      "creator": "NOIRLab",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "sourceUrl": "https://noirlab.edu/public/media/archives/lineart/svg/serpenscauda-outline.svg",
+      "pageUrl": "https://noirlab.edu/public/products/line-art/serpenscauda-outline/",
+      "note": "Serpens Cauda is drawn with the Serpens figure because the site stores both parts under IAU Ser."
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg id="Layer_1" data-name="Layer 1" xmlns="http://www.w3.org/2000/svg" version="1.1" viewBox="0 0 360 360">
+  <defs>
+    <style>
+      .cls-1 {
+        stroke: #bfbfbf;
+        stroke-linecap: round;
+        stroke-width: 3px;
+      }
+
+      .cls-1, .cls-2 {
+        fill: none;
+        stroke-linejoin: round;
+      }
+
+      .cls-3 {
+        fill: #fff;
+        stroke-width: 0px;
+      }
+
+      .cls-2 {
+        stroke: #fff;
+        stroke-width: .8px;
+      }
+    </style>
+  </defs>
+  <path class="cls-1" d="M204.9,152.5c-18.5-17.5-49.7-12-47.4,8.6s39.6,25.8,56,11.1,16.1-46.1-1.7-62.9-37.7-5.5-56.4,2.7-22.6-1.2-38.9-16.6-23.4-11.5-28.6-10.8-2.8,1.7-2.8,3.3h0c0,1.6,1.2,2.9,2.7,3.1,5.4.8,17.9,3.9,25.4,15s14.8,21,25.9,23.4,27.9-10.5,41.1-12.5,40.9,8.8,21.9,39.9c0,0-8.8,16.3-28.4,3.7"/>
+  <path class="cls-1" d="M217.4,169.8s6.7,21,7.3,34.9,10.5,37.6,53.2,45.6"/>
+  <path class="cls-1" d="M196.3,180.6s4.3,7.6,4.2,22.3,10.1,61.4,74.5,70"/>
+  <polyline class="cls-2" points="89.1 89.6 171.2 154.6 222.4 218.1 270.5 270.1"/>
+  <circle class="cls-3" cx="89.1" cy="89.6" r=".9"/>
+  <circle class="cls-3" cx="222.4" cy="218.1" r="1.2"/>
+  <circle class="cls-3" cx="270.5" cy="270.1" r="1.2"/>
+  <circle class="cls-3" cx="171.2" cy="154.6" r="1.6"/>
+</svg>
