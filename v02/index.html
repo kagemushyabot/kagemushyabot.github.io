@@ -8,7 +8,7 @@
        so a stale document would keep old heading code. Check a tiny build id and,
        only when it differs, reload once onto a versioned URL. Assets stay cacheable. */
     (function () {
-      var BUILD = '20261221-noirlab';
+      var BUILD = '20261222-constellation';
       window.V02_BUILD = BUILD;
       try {
         fetch('/v02/assets/build-id.txt', { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (text) {
@@ -5125,17 +5125,24 @@
 
     /* ════════════════════════════════════════════════════════════════════
      * v6 — Constellation atlas illustrations (hover / tap)
-     * Every IAU figure uses the NOIRLab outline artwork (CC BY 4.0), drawn on a
-     * canvas in the constellation's own gnomonic projection and mapped onto a
-     * curved patch of the celestial sphere. The artwork is rotated, uniformly
-     * scaled, and placed so its stars match the real constellation stars.
-     * Star coordinates and connecting lines are not moved. Built lazily on
-     * first focus; fades in/out with hover (mouse) or tap (touch popup).
+     * Every IAU figure uses the NOIRLab outline artwork (CC BY 4.0). Figure
+     * strokes are sampled from the SVG and drawn as continuous screen-space
+     * ribbons, so the stroke stays 5 pixels wide and sharp at every displayed
+     * size. Join discs are used only as round caps at open stroke ends. The artwork is
+     * rotated, uniformly scaled, and placed so its stars match the real
+     * constellation stars. Star coordinates and connecting lines are not moved.
+     * Built lazily on first focus; fades in/out with hover (mouse) or tap.
      * ════════════════════════════════════════════════════════════════════ */
     const CON_ART_R = CEL_R * 0.995;
     const CON_ART_PX = 1024;
     const CON_ART_INK = { line: 'rgba(196,214,232,0.55)', fill: 'rgba(148,172,198,0.40)', dot: 'rgba(196,214,232,0.7)' };
-    const conArt = { byId: {}, lastPointer: 'mouse', focus: null };
+    const CON_ART_LINE_PX = 5;
+    const conArt = { byId: {}, lastPointer: 'mouse', focus: null, centerId: null };
+    const conArtLineShared = {
+      uResolution: { value: new THREE.Vector2(1, 1) },
+      uHalfWidth: { value: 1 },
+      uColor: { value: new THREE.Color(0xbfbfbf) },
+    };
 
     /** Figure registry: glyph + orientation hints (rot = degrees CCW on the sky, north up / east left). */
     const CON_FIG = {
@@ -6203,14 +6210,153 @@
       }
       return found ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: 360, y1: 360 };
     }
+    function noirlabRgb(value) {
+      const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(value || '');
+      return m ? [+m[1], +m[2], +m[3]] : null;
+    }
+    function noirlabIsGray(value) {
+      const rgb = noirlabRgb(value);
+      if (!rgb) return false;
+      return Math.abs(rgb[0] - rgb[1]) < 20 && Math.abs(rgb[1] - rgb[2]) < 20 && rgb[0] >= 140 && rgb[0] <= 230;
+    }
+    function noirlabMountSvg(svgText) {
+      const host = document.createElement('div');
+      host.setAttribute('aria-hidden', 'true');
+      host.style.cssText = 'position:fixed;left:-10000px;top:0;width:360px;height:360px;opacity:0;pointer-events:none;';
+      host.innerHTML = svgText;
+      const svg = host.querySelector('svg');
+      if (!svg) return null;
+      svg.setAttribute('width', '360');
+      svg.setAttribute('height', '360');
+      if (!svg.getAttribute('viewBox')) svg.setAttribute('viewBox', '0 0 360 360');
+      document.body.appendChild(host);
+      return { svg, remove() { host.remove(); } };
+    }
+    function noirlabSampleStroke(el) {
+      if (typeof el.getTotalLength !== 'function' || typeof el.getPointAtLength !== 'function') return [];
+      let len = 0;
+      try { len = el.getTotalLength(); } catch (err) { return []; }
+      if (!(len > 0.4)) return [];
+      const ctm = el.getCTM();
+      if (!ctm) return [];
+      const steps = Math.max(2, Math.ceil(len / 1.15));
+      const pts = [];
+      for (let i = 0; i <= steps; i += 1) {
+        const p = el.getPointAtLength(len * i / steps);
+        pts.push([ctm.a * p.x + ctm.c * p.y + ctm.e, ctm.b * p.x + ctm.d * p.y + ctm.f]);
+      }
+      return pts;
+    }
+    function noirlabPathSubpaths(d) {
+      return String(d || '').match(/[Mm][^Mm]*/g) || [];
+    }
+    function noirlabAbsoluteSubpath(part, cursor) {
+      if (!part || part[0] !== 'm' || !cursor) return part;
+      const nums = part.slice(1).trim().match(/[-+]?(?:\d*\.\d+|\d+)(?:e[-+]?\d+)?/gi) || [];
+      if (nums.length < 2) return part;
+      const rest = part.slice(1).trim().replace(/^[-+]?(?:\d*\.\d+|\d+)(?:e[-+]?\d+)?(?:[\s,]+[-+]?(?:\d*\.\d+|\d+)(?:e[-+]?\d+)?)?/, '');
+      return 'M' + (cursor.x + Number(nums[0])) + ',' + (cursor.y + Number(nums[1])) + rest;
+    }
+    function noirlabSampleFigureStrokes(el) {
+      if (!el || el.tagName.toLowerCase() !== 'path') {
+        const pts = noirlabSampleStroke(el);
+        return pts.length >= 2 ? [pts] : [];
+      }
+      const parts = noirlabPathSubpaths(el.getAttribute('d'));
+      if (parts.length <= 1) {
+        const pts = noirlabSampleStroke(el);
+        return pts.length >= 2 ? [pts] : [];
+      }
+      /* A compound path is several separate strokes. Sampling it as one polyline draws a straight join between subpaths. */
+      const strokes = [];
+      let cursor = null;
+      parts.forEach((part) => {
+        const tmp = el.cloneNode(false);
+        const d = noirlabAbsoluteSubpath(part, cursor);
+        tmp.setAttribute('d', d);
+        el.parentNode.appendChild(tmp);
+        const pts = noirlabSampleStroke(tmp);
+        try {
+          const end = tmp.getPointAtLength(tmp.getTotalLength());
+          cursor = { x: end.x, y: end.y };
+        } catch (err) { cursor = null; }
+        tmp.remove();
+        if (pts.length >= 2) strokes.push(pts);
+      });
+      return strokes;
+    }
+    function noirlabExtractFigure(svgText) {
+      const mounted = noirlabMountSvg(svgText);
+      if (!mounted) return { strokes: [], fillUrl: null };
+      const strokes = [];
+      let hasFill = false;
+      mounted.svg.querySelectorAll('path, polyline, polygon, line, circle, ellipse, rect').forEach((el) => {
+        const cs = getComputedStyle(el);
+        const sw = parseFloat(cs.strokeWidth) || 0;
+        if (cs.stroke !== 'none' && sw >= 1.6 && noirlabIsGray(cs.stroke)) {
+          noirlabSampleFigureStrokes(el).forEach((pts) => strokes.push(pts));
+        }
+        if (cs.fill !== 'none' && noirlabIsGray(cs.fill)) hasFill = true;
+      });
+      let fillUrl = null;
+      if (hasFill) {
+        mounted.svg.querySelectorAll('path, polyline, polygon, line, circle, ellipse, rect').forEach((el) => {
+          const cs = getComputedStyle(el);
+          const keep = cs.fill !== 'none' && noirlabIsGray(cs.fill);
+          el.setAttribute('stroke', 'none');
+          el.style.stroke = 'none';
+          if (!keep) {
+            el.setAttribute('fill', 'none');
+            el.style.fill = 'none';
+          }
+        });
+        fillUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(mounted.svg));
+      }
+      mounted.remove();
+      return { strokes, fillUrl };
+    }
+    function loadNoirlabFill(fillUrl) {
+      if (!fillUrl) return Promise.resolve(null);
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = fillUrl;
+      });
+    }
     function loadNoirlabFile(file) {
       const url = NOIRLAB_ART_BASE + file;
       return fetch(url).then((r) => { if (!r.ok) throw new Error(file + ' ' + r.status); return r.text(); }).then((text) => new Promise((resolve, reject) => {
         const img = new Image();
-        img.onload = () => resolve({ img, stars: noirlabStarCircles(text), ink: noirlabInkBounds(img), url });
+        img.onload = () => {
+          /* Keep the SVG text, but do not sample strokes on the opening-animation frames. */
+          resolve({ img, text, fillImg: null, fillUrl: null, strokes: null, ready: false, preparing: null, stars: noirlabStarCircles(text), ink: noirlabInkBounds(img), url });
+        };
         img.onerror = () => reject(new Error(file));
         img.src = url;
       }));
+    }
+    function prepareNoirlabFigure(art) {
+      if (!art) return Promise.resolve(null);
+      if (art.ready) return Promise.resolve(art);
+      if (art.preparing) return art.preparing;
+      art.preparing = Promise.resolve().then(() => {
+        const figure = noirlabExtractFigure(art.text || '');
+        art.strokes = figure.strokes;
+        art.fillUrl = figure.fillUrl;
+        art.text = null;
+        return loadNoirlabFill(figure.fillUrl);
+      }).then((fillImg) => {
+        art.fillImg = fillImg;
+        art.ready = true;
+        return art;
+      }).catch((err) => {
+        console.warn('NOIRLab figure', err);
+        art.strokes = art.strokes || [];
+        art.ready = true;
+        return art;
+      });
+      return art.preparing;
     }
     function loadNoirlabArt() {
       if (noirlabArt.pending) return noirlabArt.pending;
@@ -6228,7 +6374,7 @@
         if (!art || pts.length < 2) return;
         const fitted = fitNoirlabArt(art.stars, pts);
         if (!fitted) return;
-        pieces.push({ img: art.img, ink: art.ink, fit: fitted.fit, med: fitted.med });
+        pieces.push({ artId: art === noirlabArt.byId['Ser-cauda'] ? 'Ser-cauda' : c.id, img: art.img, fillImg: art.fillImg, strokes: art.strokes || [], ink: art.ink, fit: fitted.fit, med: fitted.med });
       };
       if (c.id === 'Ser' && noirlabArt.byId['Ser-cauda'] && (L.polys || []).length >= 2) {
         const groups = L.polys.map((pl) => {
@@ -6292,23 +6438,217 @@
       return { cdir, up, right, segs, polys, glyph, opts, th: 0, sx: 1, sy: 1, gcx, gcy, half };
     }
 
-    function drawConArtCanvas(c, L, N = CON_ART_PX) {
+    function conArtSpherePoint(L, x, y, out) {
+      return out.copy(L.cdir).addScaledVector(L.right, x).addScaledVector(L.up, -y).normalize().multiplyScalar(CON_ART_R);
+    }
+    function conArtFittedStrokes(L) {
+      const strokes = [];
+      (L.pieces || []).forEach((piece) => {
+        (piece.strokes || []).forEach((stroke) => {
+          const fitted = [];
+          stroke.forEach((p) => {
+            const g = noirlabApply(p, piece.fit);
+            if (!fitted.length || Math.hypot(g[0] - fitted[fitted.length - 1][0], g[1] - fitted[fitted.length - 1][1]) > 1e-5) fitted.push(g);
+          });
+          if (fitted.length < 2) return;
+          const dense = [fitted[0]];
+          for (let i = 1; i < fitted.length; i += 1) {
+            const a = dense[dense.length - 1];
+            const b = fitted[i];
+            const span = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            const steps = Math.max(1, Math.ceil(span / 0.012));
+            for (let s = 1; s <= steps; s += 1) dense.push([a[0] + (b[0] - a[0]) * s / steps, a[1] + (b[1] - a[1]) * s / steps]);
+          }
+          strokes.push({ pts: dense, joints: fitted });
+        });
+      });
+      return strokes;
+    }
+    function makeConArtLineMaterial() {
+      return new THREE.ShaderMaterial({
+        uniforms: {
+          uResolution: conArtLineShared.uResolution,
+          uHalfWidth: conArtLineShared.uHalfWidth,
+          uColor: conArtLineShared.uColor,
+          uOpacity: { value: 0 },
+        },
+        transparent: true,
+        depthWrite: false,
+        depthTest: true,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+        vertexShader: `
+          attribute vec3 aPrev;
+          attribute vec3 aNext;
+          attribute float aSide;
+          uniform vec2 uResolution;
+          uniform float uHalfWidth;
+          varying float vSide;
+          vec2 screenPix(vec3 p) {
+            vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+            float w = max(abs(clip.w), 1e-5);
+            return (clip.xy / w * 0.5 + 0.5) * uResolution;
+          }
+          vec2 unitDir(vec2 v) {
+            float len = length(v);
+            return len > 1e-4 ? v / len : vec2(1.0, 0.0);
+          }
+          void main() {
+            vSide = aSide;
+            vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            vec2 pix = screenPix(position);
+            vec2 dirIn = unitDir(pix - screenPix(aPrev));
+            vec2 dirOut = unitDir(screenPix(aNext) - pix);
+            if (length(pix - screenPix(aPrev)) < 1e-3) dirIn = dirOut;
+            if (length(screenPix(aNext) - pix) < 1e-3) dirOut = dirIn;
+            vec2 nIn = vec2(-dirIn.y, dirIn.x);
+            vec2 nOut = vec2(-dirOut.y, dirOut.x);
+            vec2 miter = nIn + nOut;
+            float mLen = length(miter);
+            miter = mLen > 1e-4 ? miter / mLen : nOut;
+            float scale = min(1.0 / max(abs(dot(miter, nOut)), 0.28), 2.4);
+            pix += miter * aSide * uHalfWidth * scale;
+            vec2 ndc = pix / uResolution * 2.0 - 1.0;
+            gl_Position = vec4(ndc * clip.w, clip.z, clip.w);
+          }
+        `,
+        fragmentShader: `
+          uniform float uOpacity;
+          uniform vec3 uColor;
+          varying float vSide;
+          uniform float uHalfWidth;
+          void main() {
+            float aa = max(0.7, 0.85 * uHalfWidth / 2.5);
+            float edge = (1.0 - abs(vSide)) * uHalfWidth;
+            float a = smoothstep(0.0, aa, edge) * uOpacity;
+            if (a < 0.01) discard;
+            gl_FragColor = vec4(uColor, a);
+          }
+        `,
+      });
+    }
+    function makeConArtDiscMaterial() {
+      return new THREE.ShaderMaterial({
+        uniforms: {
+          uResolution: conArtLineShared.uResolution,
+          uHalfWidth: conArtLineShared.uHalfWidth,
+          uColor: conArtLineShared.uColor,
+          uOpacity: { value: 0 },
+        },
+        transparent: true,
+        depthWrite: false,
+        depthTest: true,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+        vertexShader: `
+          attribute vec2 aCorner;
+          uniform vec2 uResolution;
+          uniform float uHalfWidth;
+          varying vec2 vCorner;
+          void main() {
+            vCorner = aCorner;
+            vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            float w = max(abs(clip.w), 1e-5);
+            vec2 pix = (clip.xy / w * 0.5 + 0.5) * uResolution;
+            pix += aCorner * (uHalfWidth + 1.0);
+            vec2 ndc = pix / uResolution * 2.0 - 1.0;
+            gl_Position = vec4(ndc * clip.w, clip.z, clip.w);
+          }
+        `,
+        fragmentShader: `
+          uniform float uOpacity;
+          uniform float uHalfWidth;
+          uniform vec3 uColor;
+          varying vec2 vCorner;
+          void main() {
+            float r = length(vCorner) * (uHalfWidth + 1.0);
+            float aa = max(0.7, 0.85 * uHalfWidth / 2.5);
+            float a = smoothstep(uHalfWidth + aa, uHalfWidth, r) * uOpacity;
+            if (a < 0.01) discard;
+            gl_FragColor = vec4(uColor, a);
+          }
+        `,
+      });
+    }
+    function buildConArtLines(L, strokes) {
+      const positions = [];
+      const prevs = [];
+      const nexts = [];
+      const sides = [];
+      const discPos = [];
+      const corners = [];
+      const samples = [];
+      const pushVert = (p, prev, next, side) => {
+        positions.push(p.x, p.y, p.z);
+        prevs.push(prev.x, prev.y, prev.z);
+        nexts.push(next.x, next.y, next.z);
+        sides.push(side);
+      };
+      const pushDisc = (p) => {
+        const cs = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+        [0, 2, 1, 1, 2, 3].forEach((qi) => {
+          discPos.push(p.x, p.y, p.z);
+          corners.push(cs[qi][0], cs[qi][1]);
+        });
+      };
+      strokes.forEach((stroke) => {
+        const pts = stroke.pts.map((g) => conArtSpherePoint(L, g[0], g[1], new THREE.Vector3()).clone());
+        if (pts.length < 2) return;
+        const closed = pts.length > 2 && pts[0].distanceToSquared(pts[pts.length - 1]) < 1e-10;
+        const end = closed ? pts.length - 1 : pts.length;
+        if (end < 2) return;
+        pts.forEach((p) => samples.push(p.clone()));
+        const prevIndex = (i) => (closed ? (i - 1 + end) % end : Math.max(i - 1, 0));
+        const nextIndex = (i) => (closed ? (i + 1) % end : Math.min(i + 1, end - 1));
+        const segCount = closed ? end : end - 1;
+        for (let i = 0; i < segCount; i += 1) {
+          const i0 = i;
+          const i1 = (i + 1) % end;
+          const a = pts[i0];
+          const b = pts[i1];
+          const aPrev = pts[prevIndex(i0)];
+          const aNext = pts[nextIndex(i0)];
+          const bPrev = pts[prevIndex(i1)];
+          const bNext = pts[nextIndex(i1)];
+          pushVert(a, aPrev, aNext, -1);
+          pushVert(b, bPrev, bNext, -1);
+          pushVert(a, aPrev, aNext, 1);
+          pushVert(a, aPrev, aNext, 1);
+          pushVert(b, bPrev, bNext, -1);
+          pushVert(b, bPrev, bNext, 1);
+        }
+        if (!closed) {
+          pushDisc(pts[0]);
+          pushDisc(pts[end - 1]);
+        }
+      });
+      const lineGeo = new THREE.BufferGeometry();
+      lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      lineGeo.setAttribute('aPrev', new THREE.Float32BufferAttribute(prevs, 3));
+      lineGeo.setAttribute('aNext', new THREE.Float32BufferAttribute(nexts, 3));
+      lineGeo.setAttribute('aSide', new THREE.Float32BufferAttribute(sides, 1));
+      const discGeo = new THREE.BufferGeometry();
+      discGeo.setAttribute('position', new THREE.Float32BufferAttribute(discPos, 3));
+      discGeo.setAttribute('aCorner', new THREE.Float32BufferAttribute(corners, 2));
+      const lineMat = makeConArtLineMaterial();
+      const discMat = makeConArtDiscMaterial();
+      const lines = new THREE.Mesh(lineGeo, lineMat);
+      const discs = new THREE.Mesh(discGeo, discMat);
+      lines.frustumCulled = false;
+      discs.frustumCulled = false;
+      lines.renderOrder = -95;
+      discs.renderOrder = -95;
+      return { lines, discs, lineMat, discMat, samples };
+    }
+    function drawConArtFillCanvas(L, N) {
+      const fills = (L.pieces || []).filter((piece) => piece.fillImg);
+      if (!fills.length) return null;
       const cv = document.createElement('canvas');
       cv.width = N; cv.height = N;
       const g = cv.getContext('2d');
-      const k = N / (2 * L.half);
-      const toPx = (p) => [(p[0] - (L.gcx - L.half)) * k, (p[1] - (L.gcy - L.half)) * k];
-      /* Soft blue-gray wash behind the figure. Connecting lines stay on their own layer. */
-      const cx = N / 2; const cy = N / 2;
-      const wash = g.createRadialGradient(cx, cy, 0, cx, cy, N * 0.46);
-      wash.addColorStop(0, 'rgba(120,150,186,0.08)');
-      wash.addColorStop(0.7, 'rgba(90,120,160,0.03)');
-      wash.addColorStop(1, 'rgba(60,90,140,0)');
-      g.fillStyle = wash;
-      g.fillRect(0, 0, N, N);
-      /* Original NOIRLab outline, fitted to the real stars in this gnomonic frame. */
-      (L.pieces || []).forEach((piece) => {
+      fills.forEach((piece) => {
         const fit = piece.fit;
+        const k = N / (2 * L.half);
         g.save();
         g.translate(N / 2, N / 2);
         g.scale(k, k);
@@ -6317,47 +6657,17 @@
         g.rotate(fit.th);
         g.scale(fit.scale * fit.mirror, fit.scale);
         g.translate(-fit.sx, -fit.sy);
-        g.drawImage(piece.img, 0, 0, 360, 360);
+        g.drawImage(piece.fillImg, 0, 0, 360, 360);
         g.restore();
       });
-      /* Keep the real stars clear: punch soft holes so the illustration never dims a star */
-      g.save();
-      g.globalCompositeOperation = 'destination-out';
-      const seen = new Set();
-      L.segs.forEach((s) => s.forEach((p) => {
-        const key = p[0].toFixed(5) + ',' + p[1].toFixed(5);
-        if (seen.has(key)) return; seen.add(key);
-        const [x, y] = toPx(p);
-        const rg = g.createRadialGradient(x, y, 0, x, y, N * 0.022);
-        rg.addColorStop(0, 'rgba(0,0,0,0.9)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = rg; g.fillRect(x - N * 0.03, y - N * 0.03, N * 0.06, N * 0.06);
-      }));
-      g.restore();
-      /* Soft vignette so the patch never shows an edge */
-      g.save();
-      g.globalCompositeOperation = 'destination-in';
-      const vg = g.createRadialGradient(cx, cy, N * 0.36, cx, cy, N * 0.5);
-      vg.addColorStop(0, 'rgba(0,0,0,1)'); vg.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = vg; g.fillRect(0, 0, N, N);
-      g.restore();
       return cv;
     }
-
-    function buildConArt(c) {
-      if (conArt.byId[c.id]) return conArt.byId[c.id];
-      if (!noirlabArt.byId[c.id]) return null;
-      if (c.id === 'Ser' && !noirlabArt.byId['Ser-cauda'] && !noirlabArt.failed.includes('Ser-cauda')) return null;
-      const L = conArtLayout(c);
-      L.pieces = noirlabPieces(c, L);
-      if (!L.pieces.length) return null;
-      expandConArtHalf(L, L.pieces);
-      const artPx = v22MobileSky ? 256 : CON_ART_PX;
-      const cv = drawConArtCanvas(c, L, artPx);
+    function buildConArtFill(L) {
+      const cv = drawConArtFillCanvas(L, v22MobileSky ? 512 : CON_ART_PX);
+      if (!cv) return null;
       const tex = new THREE.CanvasTexture(cv);
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.anisotropy = Math.min(8, webgl.capabilities.getMaxAnisotropy());
-      /* Curved patch on the sphere: vertices placed at the gnomonic coordinates the canvas uses. */
-      const nSeg = v22MobileSky ? 16 : (L.half > 0.5 ? 48 : 32); /* dense enough that the flat facets track the gnomonic map (< ~2′ off) */
+      const nSeg = v22MobileSky ? 16 : (L.half > 0.5 ? 48 : 32);
       const geo = new THREE.PlaneGeometry(1, 1, nSeg, nSeg);
       const pa = geo.attributes.position;
       const v = new THREE.Vector3();
@@ -6373,11 +6683,89 @@
         map: tex, transparent: true, opacity: 0, depthWrite: false, depthTest: true, fog: false, side: THREE.DoubleSide, toneMapped: false,
       });
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.renderOrder = -95; /* before lines (-90) and stars (-80): stars always draw on top */
+      mesh.renderOrder = -96;
       mesh.frustumCulled = false;
-      mesh.visible = false;
-      celestialGroup.add(mesh);
-      const entry = { id: c.id, mesh, mat, tex, layout: L, opacity: 0, usedAt: performance.now() };
+      return { mesh, mat, tex };
+    }
+    function drawConArtCanvas(c, L, N = CON_ART_PX) {
+      const cv = document.createElement('canvas');
+      cv.width = N; cv.height = N;
+      const g = cv.getContext('2d');
+      const k = N / (2 * L.half);
+      g.fillStyle = '#050a16';
+      g.fillRect(0, 0, N, N);
+      const fill = drawConArtFillCanvas(L, N);
+      if (fill) g.drawImage(fill, 0, 0);
+      g.strokeStyle = '#bfbfbf';
+      g.lineWidth = Math.max(1.2, N / 280);
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      conArtFittedStrokes(L).forEach((stroke) => {
+        g.beginPath();
+        stroke.pts.forEach((p, i) => {
+          const x = (p[0] - (L.gcx - L.half)) * k;
+          const y = (p[1] - (L.gcy - L.half)) * k;
+          if (i) g.lineTo(x, y); else g.moveTo(x, y);
+        });
+        g.stroke();
+      });
+      return cv;
+    }
+    function disposeConArt(e) {
+      celestialGroup.remove(e.mesh);
+      e.mesh.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) obj.material.dispose();
+      });
+      if (e.tex) e.tex.dispose();
+    }
+    function setConArtOpacity(e, opacity) {
+      e.opacity = opacity;
+      e.mats.forEach((mat) => {
+        if (mat.uniforms && mat.uniforms.uOpacity) mat.uniforms.uOpacity.value = opacity;
+        else mat.opacity = opacity;
+      });
+      e.mesh.visible = opacity > 0.002;
+    }
+    function syncConArtLineUniforms() {
+      const size = webgl.getDrawingBufferSize(new THREE.Vector2());
+      conArtLineShared.uResolution.value.copy(size);
+      conArtLineShared.uHalfWidth.value = CON_ART_LINE_PX * webgl.getPixelRatio() * 0.5;
+    }
+
+    function buildConArt(c) {
+      if (conArt.byId[c.id]) return conArt.byId[c.id];
+      if (!noirlabArt.byId[c.id]) return null;
+      if (c.id === 'Ser' && !noirlabArt.byId['Ser-cauda'] && !noirlabArt.failed.includes('Ser-cauda')) return null;
+      const figureReady = (art) => {
+        if (!art) return true;
+        if (art.ready) return true;
+        if (phase === 'ready') prepareNoirlabFigure(art);
+        return false;
+      };
+      if (!figureReady(noirlabArt.byId[c.id])) return null;
+      if (c.id === 'Ser' && !figureReady(noirlabArt.byId['Ser-cauda'])) return null;
+      const L = conArtLayout(c);
+      L.pieces = noirlabPieces(c, L);
+      if (!L.pieces.length) return null;
+      expandConArtHalf(L, L.pieces);
+      const strokes = conArtFittedStrokes(L);
+      if (!strokes.length) return null;
+      const built = buildConArtLines(L, strokes);
+      const group = new THREE.Group();
+      group.frustumCulled = false;
+      group.visible = false;
+      const fill = buildConArtFill(L);
+      if (fill) group.add(fill.mesh);
+      group.add(built.lines);
+      group.add(built.discs);
+      celestialGroup.add(group);
+      const mats = [built.lineMat, built.discMat];
+      if (fill) mats.push(fill.mat);
+      const entry = {
+        id: c.id, mesh: group, mat: built.lineMat, mats, tex: fill ? fill.tex : null,
+        layout: L, samples: built.samples, opacity: 0, usedAt: performance.now(),
+      };
       conArt.byId[c.id] = entry;
       return entry;
     }
@@ -6389,34 +6777,71 @@
       if (!p) return false;
       return p.x > -80 && p.y > -80 && p.x < innerWidth + 80 && p.y < innerHeight + 80;
     }
-    function updateMobileConArt(dt, inSpace) {
-      const focus = (!skyPopup.hidden && skyPopup.dataset.kind === 'constellation' && celestial.highlight) || celestial.highlight || null;
-      conArt.focus = focus;
-      let built = 0;
+    function mobileSelectedCon() {
+      if (!skyPopup.hidden && skyPopup.dataset.kind === 'constellation' && celestial.highlight) return celestial.highlight;
+      return null;
+    }
+    function mobileCenterCon() {
+      const cx = innerWidth * 0.5;
+      const cy = innerHeight * 0.5;
+      let best = null;
       celestial.cons.forEach((c) => {
-        if (!inSpace || !conArtOnScreen(c)) return;
+        if (!conArtOnScreen(c)) return;
+        const dW = celDirWorld(c.center, new THREE.Vector3());
+        const p = screenOfDir(dW);
+        if (!p) return;
+        const dist = Math.hypot(p.x - cx, p.y - cy);
+        if (!best || dist < best.dist) best = { id: c.id, dist };
+      });
+      if (conArt.centerId && best) {
+        const held = celestial.consById[conArt.centerId];
+        if (held && conArtOnScreen(held)) {
+          const dW = celDirWorld(held.center, new THREE.Vector3());
+          const p = screenOfDir(dW);
+          if (p && Math.hypot(p.x - cx, p.y - cy) <= best.dist + 24) best = { id: held.id, dist: best.dist };
+        }
+      }
+      conArt.centerId = best ? best.id : null;
+      return conArt.centerId;
+    }
+    function updateMobileConArt(dt, inSpace) {
+      syncConArtLineUniforms();
+      const selected = mobileSelectedCon();
+      const centerId = inSpace ? mobileCenterCon() : null;
+      conArt.focus = selected || centerId;
+      let built = 0;
+      let prepared = 0;
+      celestial.cons.forEach((c) => {
+        if (!inSpace || !(conArtOnScreen(c) || c.id === selected)) return;
+        const art = noirlabArt.byId[c.id];
+        if (art && !art.ready && prepared < 1) {
+          prepareNoirlabFigure(art);
+          prepared += 1;
+        }
+        if (c.id === 'Ser' && noirlabArt.byId['Ser-cauda'] && !noirlabArt.byId['Ser-cauda'].ready && prepared < 1) {
+          prepareNoirlabFigure(noirlabArt.byId['Ser-cauda']);
+          prepared += 1;
+        }
         if (!conArt.byId[c.id] && built < 6) {
           if (buildConArt(c)) built += 1;
         }
         if (conArt.byId[c.id]) conArt.byId[c.id].usedAt = performance.now();
       });
-      const vis = inSpace ? 1 : 0;
-      const kk = 1 - Math.exp(-dt * (reduced ? 60 : 7));
+      const kk = 1 - Math.exp(-dt * (reduced ? 60 : 5.5));
       Object.values(conArt.byId).forEach((e) => {
         const c = celestial.consById[e.id];
-        const on = !!(inSpace && c && conArtOnScreen(c));
-        const tgt = on ? ((e.id === focus ? 0.9 : 0.58) * vis) : 0;
-        e.opacity += (tgt - e.opacity) * kk;
-        if (tgt === 0 && e.opacity < 0.002) e.opacity = 0;
-        e.mat.opacity = e.opacity;
-        e.mesh.visible = e.opacity > 0.002;
+        const on = !!(inSpace && c && (conArtOnScreen(c) || e.id === selected));
+        let tgt = 0;
+        if (on) tgt = e.id === selected ? 1 : (e.id === centerId ? 0.7 : 0.25);
+        const next = e.opacity + (tgt - e.opacity) * kk;
+        setConArtOpacity(e, tgt === 0 && next < 0.002 ? 0 : next);
       });
       const ids = Object.keys(conArt.byId);
       const cap = 36;
       if (ids.length > cap) {
-        ids.map((id) => conArt.byId[id]).filter((e) => !e.mesh.visible && e.id !== focus)
+        ids.map((id) => conArt.byId[id]).filter((e) => !e.mesh.visible && e.id !== selected)
           .sort((a, b) => a.usedAt - b.usedAt).slice(0, ids.length - cap)
-          .forEach((e) => { celestialGroup.remove(e.mesh); e.mesh.geometry.dispose(); e.mat.dispose(); e.tex.dispose(); delete conArt.byId[e.id]; });
+          .forEach((e) => { disposeConArt(e); delete conArt.byId[e.id]; });
       }
     }
     function updateConLabels(inSpace) {
@@ -6477,6 +6902,7 @@
         updateConLabels(inSpace);
         return;
       }
+      syncConArtLineUniforms();
       updateConLabels(false);
       const cur = celestial.cur;
       const touchFocus = conArt.lastPointer !== 'mouse' ? celestial.highlight : null;
@@ -6489,10 +6915,8 @@
       const kk = 1 - Math.exp(-dt * (reduced ? 60 : 7));
       Object.values(conArt.byId).forEach((e) => {
         const tgt = e.id === focus ? 0.92 * vis : 0;
-        e.opacity += (tgt - e.opacity) * kk;
-        if (tgt === 0 && e.opacity < 0.002) e.opacity = 0;
-        e.mat.opacity = e.opacity;
-        e.mesh.visible = e.opacity > 0.002;
+        const next = e.opacity + (tgt - e.opacity) * kk;
+        setConArtOpacity(e, tgt === 0 && next < 0.002 ? 0 : next);
         if (e.id === focus) e.usedAt = performance.now();
       });
       /* keep GPU memory bounded: drop the least-recently-focused hidden figures beyond 14 */
@@ -6500,7 +6924,7 @@
       if (ids.length > 14) {
         ids.map((id) => conArt.byId[id]).filter((e) => !e.mesh.visible && e.id !== focus)
           .sort((a, b) => a.usedAt - b.usedAt).slice(0, ids.length - 14)
-          .forEach((e) => { celestialGroup.remove(e.mesh); e.mesh.geometry.dispose(); e.mat.dispose(); e.tex.dispose(); delete conArt.byId[e.id]; });
+          .forEach((e) => { disposeConArt(e); delete conArt.byId[e.id]; });
       }
     }
 
@@ -8922,11 +9346,21 @@
       window.__sky.conArt = (id) => {
         const e = conArt.byId[id];
         return { focus: conArt.focus, hoverCon: celestial.hoverCon, highlight: celestial.highlight, built: !!e, opacity: e ? e.opacity : 0,
-          matOpacity: e ? e.mat.opacity : 0, visible: !!(e && e.mesh.visible), glyph: (CON_FIG[id] || [null])[0], lastPointer: conArt.lastPointer,
-          renderOrder: e ? e.mesh.renderOrder : null };
+          matOpacity: e ? e.opacity : 0, visible: !!(e && e.mesh.visible), glyph: (CON_FIG[id] || [null])[0], lastPointer: conArt.lastPointer,
+          renderOrder: e ? -95 : null, centerId: conArt.centerId, selected: mobileSelectedCon(),
+          linePx: CON_ART_LINE_PX, strokes: e && noirlabArt.byId[id] ? (noirlabArt.byId[id].strokes || []).length : 0 };
       };
       window.__sky.conArtCatalog = () => celestial.cons.map((c) => ({ id: c.id, name: c.name, glyph: (CON_FIG[c.id] || [null])[0], fig: !!CON_FIG[c.id], starFig: !!noirlabArt.byId[c.id], art: noirlabArt.byId[c.id] ? noirlabArt.byId[c.id].url : null, lines: (c.skyLines || []).length }));
-      window.__sky.noirlabArt = () => ({ loaded: Object.keys(noirlabArt.byId).length, failed: noirlabArt.failed.slice(), ids: Object.keys(noirlabArt.byId) });
+      window.__sky.noirlabArt = () => ({
+        loaded: Object.keys(noirlabArt.byId).length, failed: noirlabArt.failed.slice(), ids: Object.keys(noirlabArt.byId),
+        strokes: Object.fromEntries(Object.keys(noirlabArt.byId).map((id) => [id, (noirlabArt.byId[id].strokes || []).length])),
+      });
+      window.__sky.conArtView = () => ({
+        centerId: conArt.centerId,
+        selected: v22MobileSky ? mobileSelectedCon() : null,
+        linePx: CON_ART_LINE_PX,
+        figures: Object.values(conArt.byId).filter((e) => e.mesh.visible).map((e) => ({ id: e.id, opacity: e.opacity })),
+      });
       window.__sky.conArtFit = (id) => {
         const c = celestial.consById[id];
         if (!c) return null;
@@ -8970,21 +9404,25 @@
         const e = buildConArt(c);
         if (!e) return { id, pending: true };
         const L = e.layout;
-        const probe = new THREE.Mesh(e.mesh.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-        const rc = new THREE.Raycaster();
-        let maxDeg = 0; let n = 0;
-        c.segs.forEach(([a, b]) => [a, b].forEach((v) => {
-          rc.set(new THREE.Vector3(0, 0, 0), v.clone().normalize());
-          const hit = rc.intersectObject(probe, false)[0];
-          if (!hit || !hit.uv) return;
-          const z = v.dot(L.cdir);
-          const dx = v.dot(L.right) / z; const dy = -v.dot(L.up) / z;
-          const u = (dx - (L.gcx - L.half)) / (2 * L.half);
-          const vv = 1 - (dy - (L.gcy - L.half)) / (2 * L.half);
-          const errT = Math.hypot(hit.uv.x - u, hit.uv.y - vv) * 2 * L.half;
-          maxDeg = Math.max(maxDeg, Math.atan(errT) * THREE.MathUtils.RAD2DEG * z * z);
-          n += 1;
+        const sky = [];
+        const seen = new Set();
+        (L.polys || []).forEach((pl) => pl.forEach((p) => {
+          const key = p.x.toFixed(5) + ',' + p.y.toFixed(5);
+          if (seen.has(key)) return;
+          seen.add(key); sky.push([p.x, p.y]);
         }));
+        let maxDeg = 0; let n = 0;
+        (L.pieces || []).forEach((piece) => {
+          const art = noirlabArt.byId[piece.artId || c.id];
+          (art && art.stars ? art.stars : []).forEach((star) => {
+            const g = noirlabApply(star, piece.fit);
+            let best = 1e9;
+            sky.forEach((q) => { best = Math.min(best, Math.hypot(g[0] - q[0], g[1] - q[1])); });
+            const z = Math.max(0.2, 1 / Math.sqrt(1 + g[0] * g[0] + g[1] * g[1]));
+            maxDeg = Math.max(maxDeg, Math.atan(best) * THREE.MathUtils.RAD2DEG * z * z);
+            n += 1;
+          });
+        });
         return { id, stars: n, maxErrArcmin: maxDeg * 60 };
       };
       window.__sky.bodyComponent = () => Object.fromEntries(Object.values(celestial.bodies).map((b) => [b.slug, {
@@ -9520,24 +9958,18 @@
     /** Screen bounding box of the inked part of a constellation illustration (projected curved patch). */
     function v7ConArtRect(id) {
       const e = id && conArt.byId[id];
-      if (!e || !e.mesh) return null;
-      const pa = e.mesh.geometry.attributes.position;
-      const n = Math.round(Math.sqrt(pa.count)) - 1;
+      if (!e || !e.samples || !e.samples.length) return null;
       celestialGroup.updateMatrixWorld(true);
-      _cm.copy(e.mesh.matrixWorld);
+      _cm.copy(celestialGroup.matrixWorld);
       const camDir = camera.getWorldDirection(_tmpV2);
       let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity; let any = 0;
-      const step = Math.max(1, Math.round(n / 16));
-      for (let iy = 0; iy <= n; iy += step) {
-        for (let ix = 0; ix <= n; ix += step) {
-          const u = ix / n - 0.5; const v = iy / n - 0.5;
-          if (u * u + v * v > 0.44 * 0.44) continue;
-          _cv.fromBufferAttribute(pa, iy * (n + 1) + ix).applyMatrix4(_cm);
+      const step = Math.max(1, Math.round(e.samples.length / 48));
+      for (let i = 0; i < e.samples.length; i += step) {
+          _cv.copy(e.samples[i]).applyMatrix4(_cm);
           if (_tmpV.copy(_cv).sub(camera.position).dot(camDir) <= 0.01) continue;
           _cv.project(camera);
           const sx = (_cv.x + 1) * 0.5 * innerWidth; const sy = (1 - _cv.y) * 0.5 * innerHeight;
           x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy); any += 1;
-        }
       }
       if (!any) return null;
       const r = { left: Math.max(0, x0), top: Math.max(0, y0), right: Math.min(innerWidth, x1), bottom: Math.min(innerHeight, y1) };
